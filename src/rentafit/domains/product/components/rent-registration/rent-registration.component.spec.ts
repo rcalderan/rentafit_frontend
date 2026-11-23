@@ -13,7 +13,11 @@ import { TabService } from '../../../../shared/services/tab.service';
 import { RentalContractService } from '../../../rental/service/rental-contract.service';
 
 describe('Registration', () => {
-  let productService: { saveRentalItem: ReturnType<typeof vi.fn>; getRentalItemByLegacyId: ReturnType<typeof vi.fn> };
+  let productService: {
+    saveRentalItem: ReturnType<typeof vi.fn>;
+    getRentalItemByLegacyId: ReturnType<typeof vi.fn>;
+    getRentalItemById: ReturnType<typeof vi.fn>;
+  };
   let rentalContractService: { getByItemLegacyId: ReturnType<typeof vi.fn> };
   let router: { navigate: ReturnType<typeof vi.fn> };
   let formStorage: { saveDraft: ReturnType<typeof vi.fn>; loadDraft: ReturnType<typeof vi.fn>; clearDraft: ReturnType<typeof vi.fn> };
@@ -37,7 +41,8 @@ describe('Registration', () => {
     Element.prototype.scrollIntoView = () => {};
     productService = {
       saveRentalItem: vi.fn(),
-      getRentalItemByLegacyId: vi.fn()
+      getRentalItemByLegacyId: vi.fn(),
+      getRentalItemById: vi.fn(),
     };
     rentalContractService = {
       getByItemLegacyId: vi.fn().mockReturnValue(
@@ -743,5 +748,64 @@ describe('Registration', () => {
     fixture.detectChanges();
     expect(component.loadedItemLegacyId()).toBeNull();
     expect(fixture.nativeElement.querySelector('rentafit-contract-history-section')).toBeNull();
+  });
+
+  it('carrega roupa automaticamente quando queryParams traz legacyId (busca rapida do dashboard)', () => {
+    const product: IRentalItem = {
+      id: 'item-1332',
+      legacyId: '1332',
+      name: 'VESTIDO DAMA',
+      status: 'AVAILABLE',
+      value: 290,
+      categoryId: 'cat-1',
+      categoryName: 'Daminha',
+      size: 'N/A',
+      color: 'White',
+      brand: '',
+      description: '',
+      notes: '',
+      condition: 'NEW',
+    };
+    productService.getRentalItemByLegacyId.mockReturnValue(of(product));
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParams: { legacyId: '1332' } }, queryParams: emptyQueryParams },
+    });
+
+    const fixture = TestBed.createComponent(Registration);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(productService.getRentalItemByLegacyId).toHaveBeenCalledWith('1332');
+    expect(component.isReadOnly()).toBe(true);
+    expect(component.loadedItemLegacyId()).toBe('1332');
+  });
+
+  it('nao dispara segunda requisicao em searchByLegacyId quando ja esta em modo leitura', () => {
+    const product: IRentalItem = {
+      id: 'item-1332',
+      legacyId: '1332',
+      name: 'VESTIDO DAMA',
+      status: 'AVAILABLE',
+      value: 290,
+      categoryId: 'cat-1',
+      categoryName: 'Daminha',
+      size: 'N/A',
+      color: 'White',
+      brand: '',
+      description: '',
+      notes: '',
+      condition: 'NEW',
+    };
+    productService.getRentalItemByLegacyId.mockReturnValue(of(product));
+
+    const fixture = TestBed.createComponent(Registration);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.form.get('legacyId')?.setValue('1332');
+    component.searchByLegacyId();
+    component.searchByLegacyId();
+
+    expect(productService.getRentalItemByLegacyId).toHaveBeenCalledTimes(1);
   });
 });

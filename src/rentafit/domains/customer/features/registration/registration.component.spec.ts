@@ -932,4 +932,64 @@ describe('RegistrationComponent', () => {
     expect(component.loadedCustomerId()).toBeNull();
     expect(fixture.nativeElement.querySelector('rentafit-contract-history-section')).toBeNull();
   });
+
+  it('carrega proxima pagina de historico do cliente quando totalPages > 1', () => {
+    const saved = buildSavedCustomer({ id: 'cust-6' });
+    customerService.getCustomerByLegacyId.mockReturnValue(of(saved));
+    rentalContractService.getByCustomer
+      .mockReturnValueOnce(
+        of({
+          content: [{ id: 'ctr-1', status: 'CLOSED', statusDescription: 'Concluído', eventDate: '2026-07-18', pickupDate: '2026-07-18', returnDate: '2026-07-18', contractType: 0, customerId: 'cust-6', customerName: 'Cliente 6', returned: true, totalValue: 180, paidValue: 180, createdAt: '2026-07-01T00:00:00Z' }],
+          totalElements: 193,
+          totalPages: 2,
+          number: 0,
+          size: 100,
+        }),
+      )
+      .mockReturnValueOnce(
+        of({
+          content: [{ id: 'ctr-2', status: 'CLOSED', statusDescription: 'Concluído', eventDate: '2025-01-10', pickupDate: '2025-01-08', returnDate: '2025-01-12', contractType: 0, customerId: 'cust-6', customerName: 'Cliente 6', returned: true, totalValue: 150, paidValue: 150, createdAt: '2025-01-01T00:00:00Z' }],
+          totalElements: 193,
+          totalPages: 2,
+          number: 1,
+          size: 100,
+        }),
+      );
+
+    const fixture = TestBed.createComponent(RegistrationComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.findByLegacyId({ key: 'Enter' } as KeyboardEvent, '6');
+    component.loadContractHistory();
+    expect(component.hasMoreHistory()).toBe(true);
+    expect(component.historyTotalElements()).toBe(193);
+
+    component.loadMoreContractHistory();
+    expect(rentalContractService.getByCustomer).toHaveBeenLastCalledWith('cust-6', {
+      page: 1,
+      size: 100,
+      sort: 'eventDate,desc',
+    });
+    expect(component.contractHistory()).toHaveLength(2);
+    expect(component.hasMoreHistory()).toBe(false);
+  });
+
+  it('preserva modo somente-leitura ao restaurar aba de cliente carregado', () => {
+    const saved = buildSavedCustomer({ id: 'cust-4074', legacyId: '4074' });
+    customerService.getCustomerByLegacyId.mockReturnValue(of(saved));
+
+    queryParams$.next({ draftId: 'tab-cust-4074' });
+    const fixture = TestBed.createComponent(RegistrationComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.findByLegacyId({ key: 'Enter' } as KeyboardEvent, '4074');
+    fixture.destroy();
+
+    const restoredFixture = TestBed.createComponent(RegistrationComponent);
+    restoredFixture.detectChanges();
+
+    expect(restoredFixture.componentInstance.isReadOnly()).toBe(true);
+    expect(restoredFixture.componentInstance.form.disabled).toBe(true);
+    expect(restoredFixture.componentInstance.loadedCustomerId()).toBe('cust-4074');
+  });
 });

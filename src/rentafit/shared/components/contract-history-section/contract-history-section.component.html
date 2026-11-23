@@ -10,7 +10,7 @@
       <span class="chevron" [class.chevron-open]="expanded()" aria-hidden="true">&#9656;</span>
       <span>{{ title() }}</span>
       @if (expanded() && !loading()) {
-        <span class="count-pill">{{ sortedContracts().length }}</span>
+        <span class="count-pill">{{ displayTotalCount() }}</span>
       }
     </span>
     <span class="history-toggle-hint">
@@ -99,6 +99,21 @@
             </tbody>
           </table>
         </div>
+        @if (hasMore()) {
+          <div class="history-pagination">
+            <span class="pagination-info">
+              Exibindo {{ sortedContracts().length }} de {{ displayTotalCount() }} contratos
+            </span>
+            <button
+              type="button"
+              class="btn-load-more"
+              [disabled]="loadingMore()"
+              (click)="loadMoreRequested.emit()"
+            >
+              {{ loadingMore() ? 'Carregando...' : 'Carregar mais contratos' }}
+            </button>
+          </div>
+        }
       }
     </div>
   }

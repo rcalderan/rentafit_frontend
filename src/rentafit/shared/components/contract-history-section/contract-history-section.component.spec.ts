@@ -131,4 +131,24 @@ describe('ContractHistorySectionComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#contract-history-panel')).toBeNull();
   });
+
+  it('exibe totalElements no badge e emite loadMoreRequested ao clicar em Carregar mais', () => {
+    const loadMoreSpy = vi.fn();
+    const fixture = TestBed.createComponent(ContractHistorySectionComponent);
+    fixture.componentRef.setInput('entityKey', 'cust-6');
+    fixture.componentRef.setInput('contracts', [buildContract()]);
+    fixture.componentRef.setInput('totalElements', 193);
+    fixture.componentRef.setInput('hasMore', true);
+    fixture.componentInstance.loadMoreRequested.subscribe(loadMoreSpy);
+    fixture.detectChanges();
+
+    fixture.componentInstance.toggleExpanded();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.count-pill')?.textContent?.trim()).toBe('193');
+    const loadMoreBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.btn-load-more');
+    expect(loadMoreBtn).not.toBeNull();
+    loadMoreBtn.click();
+    expect(loadMoreSpy).toHaveBeenCalledTimes(1);
+  });
 });

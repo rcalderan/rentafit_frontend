@@ -65,9 +65,14 @@ export class Registration implements OnInit, OnDestroy {
 
   loadedItemLegacyId = signal<string | null>(null);
   contractHistory = signal<IRentalContractSummaryResponse[]>([]);
+  historyTotalElements = signal<number | null>(null);
+  hasMoreHistory = signal(false);
   isLoadingHistory = signal(false);
+  isLoadingMoreHistory = signal(false);
   historyError = signal<string | null>(null);
   private historyLoadedForLegacyId: string | null = null;
+  private historyCurrentPage = 0;
+  private isSearchingByLegacy = false;
 
   constructor() {
     this.form = this.fb.group({
@@ -102,15 +107,7 @@ export class Registration implements OnInit, OnDestroy {
         const newDraftId = params['draftId'];
         if (newDraftId && newDraftId !== this.draftId) {
           this.draftId = newDraftId;
-          this.form.reset();
-          const initialData: Partial<IRentalItem> = {
-            name: '', categoryId: '', categoryName: '', size: '', color: '', brand: '',
-            value: 0, description: '', status: 'AVAILABLE', notes: '',
-            condition: 'NEW', lastRentalDate: null, rentalCount: 0,
-            createdAt: '', updatedAt: ''
-          };
-          this.form.patchValue(initialData);
-          this.resetContractHistory(null);
+          this.clear();
           this.restoreDraft();
         }
       });
@@ -125,6 +122,26 @@ export class Registration implements OnInit, OnDestroy {
     this.form.patchValue(initialData);
     this.restoreDraft();
 
+    const legacyIdParam = this.route.snapshot.queryParams['legacyId'];
+    const idParam = this.route.snapshot.queryParams['id'];
+    if (legacyIdParam) {
+      this.service
+        .getRentalItemByLegacyId(String(legacyIdParam))
+        .pipe(takeUntil(this.destroy$))
+        .subscribe({
+          next: (product) => this.applyLoadedProduct(product),
+          error: (error) => this.handleError(error),
+        });
+    } else if (idParam) {
+      this.service
+        .getRentalItemById(idParam)
+        .pipe(takeUntil(this.destroy$))
+        .subscribe({
+          next: (product) => this.applyLoadedProduct(product),
+          error: (error) => this.handleError(error),
+        });
+    }
+
     this.form.valueChanges
       .pipe(debounceTime(800), takeUntil(this.destroy$))
       .subscribe(() => this.persistDraft());
@@ -138,15 +155,47 @@ export class Registration implements OnInit, OnDestroy {
   }
 
   private persistDraft(): void {
-    this.formStorage.saveDraft(this.formType, this.draftId, this.form.getRawValue());
+    this.formStorage.saveDraft(this.formType, this.draftId, {
+      ...this.form.getRawValue(),
+      _readOnly: this.isReadOnly(),
+    });
   }
 
   private restoreDraft(): void {
-    const draft = this.formStorage.loadDraft<Partial<IRentalItem>>(this.formType, this.draftId);
+    const draft = this.formStorage.loadDraft<Partial<IRentalItem> & { _readOnly?: boolean }>(
+      this.formType,
+      this.draftId,
+    );
     if (draft) {
       this.form.patchValue(draft);
-      const persistedLegacy = draft.id && draft.legacyId != null ? String(draft.legacyId).trim() : '';
-      this.resetContractHistory(persistedLegacy || null);
+      if (draft._readOnly) {
+        this.isReadOnly.set(true);
+        this.form.disable();
+      } else {
+        this.isReadOnly.set(false);
+      }
+      this.resetContractHistory(draft.id ? this.extractNumericLegacyId(draft.legacyId) : null);
+    }
+  }
+
+  private extractNumericLegacyId(raw: unknown): string | null {
+    const code = raw != null ? String(raw).trim() : '';
+    return /^\d+$/.test(code) ? code : null;
+  }
+
+  private applyLoadedProduct(product: IRentalItem, persist = true): void {
+    this.form.patchValue(product);
+    this.isReadOnly.set(true);
+    this.form.get('legacyId')?.disable();
+    this.form.disable();
+    this.resetContractHistory(this.extractNumericLegacyId(product.legacyId));
+    if (persist) {
+      this.persistDraft();
+      const label = product.legacyId ? `Roupa ${product.legacyId}` : 'Cadastro Aluguel';
+      const tabId = this.tabService.getTabId('/product/registration', this.draftId);
+      if (tabId) {
+        this.tabService.updateTitle(tabId, label);
+      }
     }
   }
 
@@ -172,20 +221,17 @@ export class Registration implements OnInit, OnDestroy {
   }
 
   searchByLegacyId(): void {
-    const legacyId = this.form.get('legacyId')?.value;
-    if (!legacyId) return;
+    const legacyId = (this.form.get('legacyId')?.value ?? '').toString().trim();
+    if (!legacyId || this.isReadOnly() || this.isSearchingByLegacy) return;
 
+    this.isSearchingByLegacy = true;
     this.service.getRentalItemByLegacyId(legacyId)
-      .pipe(takeUntil(this.destroy$))
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => { this.isSearchingByLegacy = false; }),
+      )
       .subscribe({
-        next: (product) => {
-          this.form.patchValue(product);
-          this.isReadOnly.set(true);
-          this.form.get('legacyId')?.disable();
-          this.form.disable();
-          const code = product.legacyId != null ? String(product.legacyId).trim() : '';
-          this.resetContractHistory(code || null);
-        },
+        next: (product) => this.applyLoadedProduct(product),
         error: (error) => {
           if (error.status === 404) {
             // Produto não encontrado, fluxo de novo cadastro
@@ -242,12 +288,8 @@ export class Registration implements OnInit, OnDestroy {
     this.service.saveRentalItem(rentalItem).pipe(takeUntil(this.destroy$)).subscribe({
       next: (saved) => {
         this.formStorage.clearDraft(this.formType, this.draftId);
-        this.form.patchValue(saved);
-        this.isReadOnly.set(true);
-        this.form.disable();
+        this.applyLoadedProduct(saved, false);
         this.savedProduct.set(saved);
-        const code = saved.legacyId != null ? String(saved.legacyId).trim() : '';
-        this.resetContractHistory(code || null);
       },
       error: (error) => this.handleError(error)
     });
@@ -280,32 +322,47 @@ export class Registration implements OnInit, OnDestroy {
   private resetContractHistory(legacyId: string | null): void {
     this.loadedItemLegacyId.set(legacyId);
     this.contractHistory.set([]);
+    this.historyTotalElements.set(null);
+    this.hasMoreHistory.set(false);
     this.historyError.set(null);
     this.isLoadingHistory.set(false);
+    this.isLoadingMoreHistory.set(false);
     this.historyLoadedForLegacyId = null;
+    this.historyCurrentPage = 0;
   }
 
-  /**
-   * Carrega o histórico paginado de contratos da roupa atual pelo legacyId ao expandir a seção.
-   * Exemplo: `component.loadContractHistory()`
-   */
   loadContractHistory(): void {
     const legacyId = this.loadedItemLegacyId();
     if (!legacyId || this.isLoadingHistory() || this.historyLoadedForLegacyId === legacyId) {
       return;
     }
-    this.isLoadingHistory.set(true);
+    this.fetchItemHistoryPage(legacyId, 0, false);
+  }
+
+  loadMoreContractHistory(): void {
+    const legacyId = this.loadedItemLegacyId();
+    if (!legacyId || !this.hasMoreHistory() || this.isLoadingMoreHistory()) return;
+    this.fetchItemHistoryPage(legacyId, this.historyCurrentPage + 1, true);
+  }
+
+  private fetchItemHistoryPage(legacyId: string, pageIndex: number, append: boolean): void {
+    if (append) this.isLoadingMoreHistory.set(true);
+    else this.isLoadingHistory.set(true);
     this.historyError.set(null);
     this.rentalContractService
-      .getByItemLegacyId(legacyId, { page: 0, size: 100, sort: 'eventDate,desc' })
+      .getByItemLegacyId(legacyId, { page: pageIndex, size: 100, sort: 'eventDate,desc' })
       .pipe(
         takeUntil(this.destroy$),
-        finalize(() => this.isLoadingHistory.set(false)),
+        finalize(() => (append ? this.isLoadingMoreHistory.set(false) : this.isLoadingHistory.set(false))),
       )
       .subscribe({
         next: (page) => {
           this.historyLoadedForLegacyId = legacyId;
-          this.contractHistory.set(page.content ?? []);
+          this.historyCurrentPage = pageIndex;
+          const incoming = page.content ?? [];
+          this.contractHistory.set(append ? [...this.contractHistory(), ...incoming] : incoming);
+          this.historyTotalElements.set(page.totalElements ?? this.contractHistory().length);
+          this.hasMoreHistory.set(pageIndex + 1 < (page.totalPages ?? 0));
         },
         error: (err: Error) => {
           this.historyError.set(err.message || 'Erro ao carregar histórico de contratos.');
@@ -323,6 +380,7 @@ export class Registration implements OnInit, OnDestroy {
     this.form.get('rentalCount')?.disable();
     this.form.get('createdAt')?.disable();
     this.form.get('updatedAt')?.disable();
+    this.persistDraft();
   }
 
   close(): void {

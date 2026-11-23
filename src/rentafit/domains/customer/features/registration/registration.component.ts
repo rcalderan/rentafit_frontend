@@ -65,9 +65,13 @@ export class RegistrationComponent implements OnInit, OnDestroy {
   successMessage = signal<string | null>(null);
   loadedCustomerId = signal<string | null>(null);
   contractHistory = signal<IRentalContractSummaryResponse[]>([]);
+  historyTotalElements = signal<number | null>(null);
+  hasMoreHistory = signal(false);
   isLoadingHistory = signal(false);
+  isLoadingMoreHistory = signal(false);
   historyError = signal<string | null>(null);
   private historyLoadedForCustomerId: string | null = null;
+  private historyCurrentPage = 0;
 
   address$ = this.zipCodeSubject$.pipe(
     tap(() => {
@@ -148,11 +152,17 @@ export class RegistrationComponent implements OnInit, OnDestroy {
   }
 
   private persistDraft(): void {
-    this.formStorage.saveDraft(this.formType, this.draftId, this.form.getRawValue());
+    this.formStorage.saveDraft(this.formType, this.draftId, {
+      ...this.form.getRawValue(),
+      _readOnly: this.isReadOnly(),
+    });
   }
 
   private restoreDraft(): void {
-    const draft = this.formStorage.loadDraft<ICustomer>(this.formType, this.draftId);
+    const draft = this.formStorage.loadDraft<ICustomer & { _readOnly?: boolean }>(
+      this.formType,
+      this.draftId,
+    );
     if (!draft) return;
 
     this.setPhones(draft.phones ?? []);
@@ -167,6 +177,12 @@ export class RegistrationComponent implements OnInit, OnDestroy {
       email: draft.email ?? '', number: draft.number ?? '',
       complement: draft.complement ?? '', notes: draft.notes ?? '',
     });
+    if (draft._readOnly) {
+      this.isReadOnly.set(true);
+      this.form.disable();
+    } else {
+      this.isReadOnly.set(false);
+    }
     this.resetContractHistory(draft.id || null);
   }
 
@@ -206,44 +222,63 @@ export class RegistrationComponent implements OnInit, OnDestroy {
     return 'Telefone inválido';
   }
 
-  private loadCustomerForm(customer: ICustomer) {
+  private loadCustomerForm(customer: ICustomer, persist = true) {
     this.customer = customer;
     this.setPhones(customer.phones);
     this.form.patchValue({ ...customer });
     this.isReadOnly.set(true);
     this.form.disable();
     this.resetContractHistory(customer.id ?? null);
+    if (persist) {
+      this.persistDraft();
+      this.updateTabTitle(customer.name);
+    }
   }
 
   private resetContractHistory(customerId: string | null): void {
     this.loadedCustomerId.set(customerId);
     this.contractHistory.set([]);
+    this.historyTotalElements.set(null);
+    this.hasMoreHistory.set(false);
     this.historyError.set(null);
     this.isLoadingHistory.set(false);
+    this.isLoadingMoreHistory.set(false);
     this.historyLoadedForCustomerId = null;
+    this.historyCurrentPage = 0;
   }
 
-  /**
-   * Carrega o histórico paginado de contratos do cliente atual ao expandir a seção.
-   * Exemplo: `component.loadContractHistory()`
-   */
   loadContractHistory(): void {
     const customerId = this.loadedCustomerId();
     if (!customerId || this.isLoadingHistory() || this.historyLoadedForCustomerId === customerId) {
       return;
     }
-    this.isLoadingHistory.set(true);
+    this.fetchCustomerHistoryPage(customerId, 0, false);
+  }
+
+  loadMoreContractHistory(): void {
+    const customerId = this.loadedCustomerId();
+    if (!customerId || !this.hasMoreHistory() || this.isLoadingMoreHistory()) return;
+    this.fetchCustomerHistoryPage(customerId, this.historyCurrentPage + 1, true);
+  }
+
+  private fetchCustomerHistoryPage(customerId: string, pageIndex: number, append: boolean): void {
+    if (append) this.isLoadingMoreHistory.set(true);
+    else this.isLoadingHistory.set(true);
     this.historyError.set(null);
     this.rentalContractService
-      .getByCustomer(customerId, { page: 0, size: 100, sort: 'eventDate,desc' })
+      .getByCustomer(customerId, { page: pageIndex, size: 100, sort: 'eventDate,desc' })
       .pipe(
         takeUntil(this.destroy$),
-        finalize(() => this.isLoadingHistory.set(false)),
+        finalize(() => (append ? this.isLoadingMoreHistory.set(false) : this.isLoadingHistory.set(false))),
       )
       .subscribe({
         next: (page) => {
           this.historyLoadedForCustomerId = customerId;
-          this.contractHistory.set(page.content ?? []);
+          this.historyCurrentPage = pageIndex;
+          const incoming = page.content ?? [];
+          this.contractHistory.set(append ? [...this.contractHistory(), ...incoming] : incoming);
+          this.historyTotalElements.set(page.totalElements ?? this.contractHistory().length);
+          this.hasMoreHistory.set(pageIndex + 1 < (page.totalPages ?? 0));
         },
         error: (err: Error) => {
           this.historyError.set(err.message || 'Erro ao carregar histórico de contratos.');
@@ -362,6 +397,9 @@ export class RegistrationComponent implements OnInit, OnDestroy {
         const newDraftId = params['draftId'];
         if (newDraftId && newDraftId !== this.draftId) {
           this.draftId = newDraftId;
+          this.form.reset();
+          this.form.enable();
+          this.isReadOnly.set(false);
           this.initCustomer();
           this.setPhones(this.customer.phones);
           this.restoreDraft();
@@ -442,7 +480,7 @@ export class RegistrationComponent implements OnInit, OnDestroy {
           console.log('Cliente Salvo:', customer);
           this.formStorage.clearDraft(this.formType, this.draftId);
           this.tabService.closeActiveIf('/customer/registration');
-          this.loadCustomerForm(customer);
+          this.loadCustomerForm(customer, false);
           this.successMessage.set('Cliente salvo com sucesso!');
         },
         error: (error) => this.handleError(error)
@@ -499,5 +537,6 @@ export class RegistrationComponent implements OnInit, OnDestroy {
     this.form.get('id')?.disable();
     this.form.get('legacyId')?.disable();
     this.form.get('isAuthenticated')?.disable();
+    this.persistDraft();
   }
 }

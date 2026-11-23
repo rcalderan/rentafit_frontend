@@ -72,12 +72,16 @@ export class ContractHistorySectionComponent {
 
   readonly entityKey = input.required<string>();
   readonly contracts = input.required<IRentalContractSummaryResponse[]>();
+  readonly totalElements = input<number | null>(null);
+  readonly hasMore = input<boolean>(false);
+  readonly loadingMore = input<boolean>(false);
   readonly loading = input<boolean>(false);
   readonly error = input<string | null>(null);
   readonly showCustomerColumn = input<boolean>(false);
   readonly title = input<string>('Histórico de Contratos');
 
   readonly expandRequested = output<void>();
+  readonly loadMoreRequested = output<void>();
 
   protected readonly expanded = linkedSignal({
     source: this.entityKey,
@@ -91,6 +95,10 @@ export class ContractHistorySectionComponent {
 
   protected readonly sortedContracts = computed(() =>
     [...this.contracts()].sort(compareContractDatesDesc),
+  );
+
+  protected readonly displayTotalCount = computed(
+    () => this.totalElements() ?? this.sortedContracts().length,
   );
 
   protected readonly statusOptions = computed<StatusFilterOption[]>(() => {

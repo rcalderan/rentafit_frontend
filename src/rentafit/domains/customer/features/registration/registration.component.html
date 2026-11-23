@@ -192,9 +192,13 @@
         <rentafit-contract-history-section
             [entityKey]="customerId"
             [contracts]="contractHistory()"
+            [totalElements]="historyTotalElements()"
+            [hasMore]="hasMoreHistory()"
+            [loadingMore]="isLoadingMoreHistory()"
             [loading]="isLoadingHistory()"
             [error]="historyError()"
-            (expandRequested)="loadContractHistory()" />
+            (expandRequested)="loadContractHistory()"
+            (loadMoreRequested)="loadMoreContractHistory()" />
     }
 
     @if (errorMessage()) {
