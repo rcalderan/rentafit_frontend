@@ -1,20 +1,21 @@
+import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject } from 'rxjs';
-import { takeUntil, debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/operators';
+import { ContractHistorySectionComponent } from '../../../../shared/components/contract-history-section/contract-history-section.component';
 import { ModalComponent } from '../../../../shared/components/modal/modal.component';
 import { CategoryModalComponent } from '../categories/category-modal.component';
 import { ProductCreatedModalComponent } from '../product-created-modal/product-created-modal.component';
 import { buildRentalDraftWithItem, RENTAL_CONTRACT_FORM_TYPE } from '../../../rental/service/rental-item-draft';
+import { IRentalContractSummaryResponse } from '../../../rental/data/rental-contract-response.interface';
+import { RentalContractService } from '../../../rental/service/rental-contract.service';
 import {
   IRentalItem,
-  IRentalHistoryItem,
   ICategory,
   ProductCondition,
-  ProductStatus
 } from '../../data/Product.interface';
-import { CommonModule } from '@angular/common';
 import { ProductService } from '../../service/product.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { apiErrorMessages } from '../../../../shared/utils/api-error';
@@ -23,14 +24,21 @@ import { TabService } from '../../../../shared/services/tab.service';
 
 @Component({
   selector: 'rentafit-registration',
-  standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, ModalComponent, CategoryModalComponent, ProductCreatedModalComponent],
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    ModalComponent,
+    CategoryModalComponent,
+    ProductCreatedModalComponent,
+    ContractHistorySectionComponent,
+  ],
   templateUrl: './rent-registration.component.html',
   styleUrl: './rent-registration.component.css',
 })
 export class Registration implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private service = inject(ProductService);
+  private rentalContractService = inject(RentalContractService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private destroy$ = new Subject<void>();
@@ -55,11 +63,11 @@ export class Registration implements OnInit, OnDestroy {
     { value: 'POOR', label: 'Ruim' },
   ];
 
-  rentalHistory = signal<IRentalHistoryItem[]>([
-    { legacyId: 'L-1001', name: 'VESTIDO NOIVA RENDA', date: '12/01/2026' },
-    { legacyId: 'L-1009', name: 'PALETÓ SLIM PRETO', date: '28/01/2026' },
-    { legacyId: 'L-1032', name: 'VESTIDO MARSALA', date: '03/02/2026' }
-  ]);
+  loadedItemLegacyId = signal<string | null>(null);
+  contractHistory = signal<IRentalContractSummaryResponse[]>([]);
+  isLoadingHistory = signal(false);
+  historyError = signal<string | null>(null);
+  private historyLoadedForLegacyId: string | null = null;
 
   constructor() {
     this.form = this.fb.group({
@@ -102,6 +110,7 @@ export class Registration implements OnInit, OnDestroy {
             createdAt: '', updatedAt: ''
           };
           this.form.patchValue(initialData);
+          this.resetContractHistory(null);
           this.restoreDraft();
         }
       });
@@ -136,6 +145,8 @@ export class Registration implements OnInit, OnDestroy {
     const draft = this.formStorage.loadDraft<Partial<IRentalItem>>(this.formType, this.draftId);
     if (draft) {
       this.form.patchValue(draft);
+      const persistedLegacy = draft.id && draft.legacyId != null ? String(draft.legacyId).trim() : '';
+      this.resetContractHistory(persistedLegacy || null);
     }
   }
 
@@ -172,11 +183,14 @@ export class Registration implements OnInit, OnDestroy {
           this.isReadOnly.set(true);
           this.form.get('legacyId')?.disable();
           this.form.disable();
+          const code = product.legacyId != null ? String(product.legacyId).trim() : '';
+          this.resetContractHistory(code || null);
         },
         error: (error) => {
           if (error.status === 404) {
             // Produto não encontrado, fluxo de novo cadastro
             console.log('Produto não encontrado, iniciando novo cadastro');
+            this.resetContractHistory(null);
           } else {
             this.handleError(error);
           }
@@ -232,6 +246,8 @@ export class Registration implements OnInit, OnDestroy {
         this.isReadOnly.set(true);
         this.form.disable();
         this.savedProduct.set(saved);
+        const code = saved.legacyId != null ? String(saved.legacyId).trim() : '';
+        this.resetContractHistory(code || null);
       },
       error: (error) => this.handleError(error)
     });
@@ -258,6 +274,43 @@ export class Registration implements OnInit, OnDestroy {
 
     // LegacyId habilitado para busca de novo item
     this.form.get('legacyId')?.enable();
+    this.resetContractHistory(null);
+  }
+
+  private resetContractHistory(legacyId: string | null): void {
+    this.loadedItemLegacyId.set(legacyId);
+    this.contractHistory.set([]);
+    this.historyError.set(null);
+    this.isLoadingHistory.set(false);
+    this.historyLoadedForLegacyId = null;
+  }
+
+  /**
+   * Carrega o histórico paginado de contratos da roupa atual pelo legacyId ao expandir a seção.
+   * Exemplo: `component.loadContractHistory()`
+   */
+  loadContractHistory(): void {
+    const legacyId = this.loadedItemLegacyId();
+    if (!legacyId || this.isLoadingHistory() || this.historyLoadedForLegacyId === legacyId) {
+      return;
+    }
+    this.isLoadingHistory.set(true);
+    this.historyError.set(null);
+    this.rentalContractService
+      .getByItemLegacyId(legacyId, { page: 0, size: 100, sort: 'eventDate,desc' })
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.isLoadingHistory.set(false)),
+      )
+      .subscribe({
+        next: (page) => {
+          this.historyLoadedForLegacyId = legacyId;
+          this.contractHistory.set(page.content ?? []);
+        },
+        error: (err: Error) => {
+          this.historyError.set(err.message || 'Erro ao carregar histórico de contratos.');
+        },
+      });
   }
 
   enableEditing(): void {

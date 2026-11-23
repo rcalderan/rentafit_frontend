@@ -10,9 +10,11 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { IRentalItem, ICategory } from '../../data/Product.interface';
 import { SessionFormStorageService } from '../../../../shared/services/session-form-storage.service';
 import { TabService } from '../../../../shared/services/tab.service';
+import { RentalContractService } from '../../../rental/service/rental-contract.service';
 
 describe('Registration', () => {
   let productService: { saveRentalItem: ReturnType<typeof vi.fn>; getRentalItemByLegacyId: ReturnType<typeof vi.fn> };
+  let rentalContractService: { getByItemLegacyId: ReturnType<typeof vi.fn> };
   let router: { navigate: ReturnType<typeof vi.fn> };
   let formStorage: { saveDraft: ReturnType<typeof vi.fn>; loadDraft: ReturnType<typeof vi.fn>; clearDraft: ReturnType<typeof vi.fn> };
   let tabService: { closeActiveIf: ReturnType<typeof vi.fn>; getTabId: ReturnType<typeof vi.fn>; updateTitle: ReturnType<typeof vi.fn>; open: ReturnType<typeof vi.fn> };
@@ -37,6 +39,11 @@ describe('Registration', () => {
       saveRentalItem: vi.fn(),
       getRentalItemByLegacyId: vi.fn()
     };
+    rentalContractService = {
+      getByItemLegacyId: vi.fn().mockReturnValue(
+        of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 100 }),
+      ),
+    };
     router = { navigate: vi.fn() };
     formStorage = { saveDraft: vi.fn(), loadDraft: vi.fn().mockReturnValue(null), clearDraft: vi.fn() };
     tabService = { closeActiveIf: vi.fn(), getTabId: vi.fn(), updateTitle: vi.fn(), open: vi.fn() };
@@ -45,6 +52,7 @@ describe('Registration', () => {
       imports: [Registration],
       providers: [
         { provide: ProductService, useValue: productService },
+        { provide: RentalContractService, useValue: rentalContractService },
         { provide: CategoryService, useValue: { getByType: vi.fn().mockReturnValue(of([])) } },
         { provide: Router, useValue: router },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} }, queryParams: emptyQueryParams } },
@@ -616,5 +624,124 @@ describe('Registration', () => {
     component.save();
 
     expect(component.errorMessage()).toBe('Ocorreu um erro ao salvar os dados do produto.');
+  });
+
+  // Histórico de contratos por legacyId da roupa
+
+  it('exibe seção de histórico recolhida ao carregar roupa por legacyId e busca contratos ao expandir', () => {
+    const product: IRentalItem = {
+      id: 'item-1',
+      legacyId: '1024',
+      name: 'Vestido Renda',
+      status: 'AVAILABLE',
+      value: 500,
+      categoryId: 'cat-1',
+      categoryName: 'Vestidos',
+      size: 'M',
+      color: 'Branco',
+      brand: 'Atelier',
+      description: 'Desc',
+      notes: '',
+      condition: 'NEW',
+    };
+    productService.getRentalItemByLegacyId.mockReturnValue(of(product));
+    rentalContractService.getByItemLegacyId.mockReturnValue(
+      of({
+        content: [
+          {
+            id: 'ctr-20',
+            legacyId: '260601-1',
+            contractType: 0,
+            status: 'SIGNED',
+            statusDescription: 'Assinado',
+            customerId: 'cust-1',
+            customerName: 'Ana Lima',
+            eventDate: '2026-07-10',
+            pickupDate: '2026-07-08',
+            returnDate: '2026-07-12',
+            returned: false,
+            totalValue: 500,
+            paidValue: 500,
+            createdAt: '2026-06-01T10:00:00Z',
+          },
+        ],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 100,
+      }),
+    );
+
+    const fixture = TestBed.createComponent(Registration);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('rentafit-contract-history-section')).toBeNull();
+
+    component.form.get('legacyId')?.setValue('1024');
+    component.searchByLegacyId();
+    fixture.detectChanges();
+
+    const section: HTMLElement | null = fixture.nativeElement.querySelector(
+      'rentafit-contract-history-section',
+    );
+    expect(section).not.toBeNull();
+    expect(section?.querySelector('#contract-history-panel')).toBeNull();
+    expect(rentalContractService.getByItemLegacyId).not.toHaveBeenCalled();
+
+    const toggleBtn = section?.querySelector<HTMLButtonElement>('.history-toggle');
+    toggleBtn?.click();
+    fixture.detectChanges();
+
+    expect(rentalContractService.getByItemLegacyId).toHaveBeenCalledWith('1024', {
+      page: 0,
+      size: 100,
+      sort: 'eventDate,desc',
+    });
+    expect(component.contractHistory()).toHaveLength(1);
+    expect(section?.textContent).toContain('Ana Lima');
+
+    const openLink = section?.querySelector<HTMLAnchorElement>('.open-contract-link');
+    openLink?.click();
+    expect(tabService.open).toHaveBeenCalledWith(
+      '/rental/new',
+      'Contrato 260601-1',
+      'rental',
+      'ctr-20',
+      { id: 'ctr-20' },
+    );
+  });
+
+  it('oculta seção de histórico ao limpar o formulário da roupa', () => {
+    const product: IRentalItem = {
+      id: 'item-1',
+      legacyId: '1024',
+      name: 'Vestido Renda',
+      status: 'AVAILABLE',
+      value: 500,
+      categoryId: 'cat-1',
+      categoryName: 'Vestidos',
+      size: 'M',
+      color: 'Branco',
+      brand: '',
+      description: '',
+      notes: '',
+      condition: 'NEW',
+    };
+    productService.getRentalItemByLegacyId.mockReturnValue(of(product));
+
+    const fixture = TestBed.createComponent(Registration);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.form.get('legacyId')?.setValue('1024');
+    component.searchByLegacyId();
+    fixture.detectChanges();
+    expect(component.loadedItemLegacyId()).toBe('1024');
+
+    component.clear();
+    fixture.detectChanges();
+    expect(component.loadedItemLegacyId()).toBeNull();
+    expect(fixture.nativeElement.querySelector('rentafit-contract-history-section')).toBeNull();
   });
 });

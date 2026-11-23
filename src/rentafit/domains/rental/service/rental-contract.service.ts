@@ -116,6 +116,29 @@ export class RentalContractService {
       .pipe(catchError(this.handleError.bind(this)));
   }
 
+  /**
+   * Histórico completo de contratos que contêm o item identificado por legacyId.
+   * Exemplo: `service.getByItemLegacyId(1024, { page: 0, size: 100, sort: 'eventDate,desc' })`
+   */
+  getByItemLegacyId(
+    legacyId: number | string,
+    params?: ContractListParams & { statuses?: string[] },
+  ): Observable<IPageResponse<IRentalContractSummaryResponse>> {
+    let httpParams = new HttpParams();
+    if (params?.page != null) httpParams = httpParams.set('page', params.page);
+    if (params?.size != null) httpParams = httpParams.set('size', params.size);
+    if (params?.sort) httpParams = httpParams.set('sort', params.sort);
+    if (params?.statuses?.length) {
+      httpParams = httpParams.set('statuses', params.statuses.join(','));
+    }
+
+    return this.http
+      .get<
+        IPageResponse<IRentalContractSummaryResponse>
+      >(`${this.apiUrl}/byItemLegacy/${encodeURIComponent(String(legacyId))}`, { params: httpParams })
+      .pipe(catchError(this.handleError.bind(this)));
+  }
+
   create(request: IRentalContractCreateRequest): Observable<IRentalContractResponse> {
     return this.http
       .post<IRentalContractResponse>(this.apiUrl, request)
