@@ -1,0 +1,105 @@
+<section class="history-card">
+  <button
+    type="button"
+    class="history-toggle"
+    [attr.aria-expanded]="expanded()"
+    aria-controls="contract-history-panel"
+    (click)="toggleExpanded()"
+  >
+    <span class="history-toggle-title">
+      <span class="chevron" [class.chevron-open]="expanded()" aria-hidden="true">&#9656;</span>
+      <span>{{ title() }}</span>
+      @if (expanded() && !loading()) {
+        <span class="count-pill">{{ sortedContracts().length }}</span>
+      }
+    </span>
+    <span class="history-toggle-hint">
+      {{ expanded() ? 'Ocultar histórico' : 'Expandir histórico' }}
+    </span>
+  </button>
+
+  @if (expanded()) {
+    <div id="contract-history-panel" class="history-body">
+      <div class="status-filters" role="group" aria-label="Filtrar contratos por status">
+        @for (opt of statusOptions(); track opt.value) {
+          <button
+            type="button"
+            class="filter-chip"
+            [class.active]="selectedStatus() === opt.value"
+            [attr.aria-pressed]="selectedStatus() === opt.value"
+            (click)="selectStatus(opt.value)"
+          >
+            {{ opt.label }}
+            <span class="chip-count">{{ opt.count }}</span>
+          </button>
+        }
+      </div>
+
+      @if (loading()) {
+        <p class="history-state">Carregando histórico de contratos...</p>
+      } @else if (error(); as errorMsg) {
+        <p class="history-state history-error" role="alert">{{ errorMsg }}</p>
+      } @else if (filteredContracts().length === 0) {
+        <p class="history-state">Nenhum contrato encontrado para o filtro selecionado.</p>
+      } @else {
+        <div class="table-scroll">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Código</th>
+                @if (showCustomerColumn()) {
+                  <th>Cliente</th>
+                }
+                <th>Evento</th>
+                <th>Retirada</th>
+                <th>Devolução</th>
+                <th>Status</th>
+                <th class="col-currency">Total</th>
+                <th class="col-action"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (contract of filteredContracts(); track contract.id) {
+                <tr>
+                  <td class="legacy-code">{{ contract.legacyId || '—' }}</td>
+                  @if (showCustomerColumn()) {
+                    <td>{{ contract.customerName }}</td>
+                  }
+                  <td>{{ formatDate(contract.eventDate) }}</td>
+                  <td>{{ formatDate(contract.pickupDate) }}</td>
+                  <td>{{ formatDate(contract.returnDate) }}</td>
+                  <td>
+                    <span
+                      class="status-pill"
+                      [class.status-signed]="contract.status === 'SIGNED'"
+                      [class.status-finalized]="contract.status === 'FINALIZED'"
+                      [class.status-closed]="contract.status === 'CLOSED'"
+                      [class.status-cancelled]="
+                        contract.status === 'CANCELLED' || contract.status === 'SUPERSEDED'
+                      "
+                    >
+                      {{ contract.statusDescription || contract.status }}
+                    </span>
+                  </td>
+                  <td class="col-currency">
+                    {{ formatCurrency(contract.totalValue) }}
+                  </td>
+                  <td class="col-action">
+                    <a
+                      class="open-contract-link"
+                      [href]="'/rental/new?id=' + contract.id"
+                      (click)="openContractTab(contract, $event)"
+                      title="Abrir contrato em aba"
+                    >
+                      Abrir &rarr;
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+</section>

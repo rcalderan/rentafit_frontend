@@ -78,14 +78,15 @@ export class RentalContractService {
   getByCustomer(
     customerId: string,
     params?: ContractListParams,
-  ): Observable<IPageResponse<IRentalContractResponse>> {
+  ): Observable<IPageResponse<IRentalContractSummaryResponse>> {
     let httpParams = new HttpParams();
     if (params?.page != null) httpParams = httpParams.set('page', params.page);
     if (params?.size != null) httpParams = httpParams.set('size', params.size);
+    if (params?.sort) httpParams = httpParams.set('sort', params.sort);
 
     return this.http
       .get<
-        IPageResponse<IRentalContractResponse>
+        IPageResponse<IRentalContractSummaryResponse>
       >(`${this.apiUrl}/byCustomer/${customerId}`, { params: httpParams })
       .pipe(catchError(this.handleError.bind(this)));
   }

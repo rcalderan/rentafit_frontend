@@ -1,0 +1,227 @@
+:host {
+  display: block;
+  width: 100%;
+  max-width: 1200px;
+}
+
+.history-card {
+  background: var(--card-bg);
+  border: var(--surface-border);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-md);
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.history-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.75rem;
+  background: transparent;
+  border: none;
+  color: var(--text-color);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: background-color 0.2s ease;
+}
+
+.history-toggle:hover {
+  background-color: var(--input-bg);
+}
+
+.history-toggle-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.chevron {
+  display: inline-block;
+  font-size: 0.95rem;
+  color: var(--primary-color);
+  transition: transform 0.2s ease;
+}
+
+.chevron.chevron-open {
+  transform: rotate(90deg);
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--input-bg);
+  color: var(--text-muted);
+}
+
+.history-toggle-hint {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--primary-color);
+}
+
+.history-body {
+  padding: 0 1.75rem 1.25rem;
+  border-top: 1px solid var(--input-bg);
+}
+
+.status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.9rem 0;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--input-bg);
+  background: var(--bg-color);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--primary-color);
+  color: var(--text-color);
+}
+
+.filter-chip.active {
+  background: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #fff;
+}
+
+.chip-count {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
+.history-state {
+  margin: 0.75rem 0 0.25rem;
+  padding: 1rem;
+  border-radius: var(--input-radius);
+  background: var(--bg-color);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.history-error {
+  color: var(--danger-color);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.history-table th {
+  padding: 0.6rem 0.75rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--input-bg);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.history-table td {
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--input-bg);
+  color: var(--text-color);
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.history-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.legacy-code {
+  font-family: monospace;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.col-currency {
+  text-align: right !important;
+}
+
+.col-action {
+  text-align: right !important;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--input-bg);
+  color: var(--text-color);
+}
+
+.status-pill.status-signed {
+  background: color-mix(in srgb, var(--primary-color) 16%, transparent);
+  color: var(--primary-color);
+}
+
+.status-pill.status-finalized,
+.status-pill.status-closed {
+  background: color-mix(in srgb, var(--success-color) 16%, transparent);
+  color: var(--success-color);
+}
+
+.status-pill.status-cancelled {
+  background: color-mix(in srgb, var(--danger-color) 15%, transparent);
+  color: var(--danger-color);
+}
+
+.open-contract-link {
+  color: var(--primary-color);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 4px;
+  transition: background-color 0.2s ease;
+}
+
+.open-contract-link:hover {
+  background-color: var(--input-bg);
+}
+
+@media (max-width: 768px) {
+  .history-toggle {
+    padding: 0.9rem 1.2rem;
+  }
+
+  .history-body {
+    padding: 0 1.2rem 1rem;
+  }
+}

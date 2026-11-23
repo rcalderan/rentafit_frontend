@@ -188,6 +188,15 @@
         <button class="btn btn-delete" type="button" disabled title="Exclusão de cliente indisponível por esta tela">Excluir</button>
     </div>
 
+    @if (loadedCustomerId(); as customerId) {
+        <rentafit-contract-history-section
+            [entityKey]="customerId"
+            [contracts]="contractHistory()"
+            [loading]="isLoadingHistory()"
+            [error]="historyError()"
+            (expandRequested)="loadContractHistory()" />
+    }
+
     @if (errorMessage()) {
         <rentafit-modal
             title="Atenção"
