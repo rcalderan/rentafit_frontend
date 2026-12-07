@@ -1,4 +1,4 @@
-import { Directive, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Directive, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, finalize, switchMap } from 'rxjs/operators';
 import { APP_CONFIG } from '../../../../shared/data/app-config.token';
@@ -55,6 +55,20 @@ export abstract class FiscalEmissionBase implements OnInit {
   protected readonly showEmailModal = signal(false);
 
   protected readonly status = computed<InvoiceStatusApi>(() => this.document()?.status ?? 'NONE');
+
+  constructor() {
+    // Documentos carregados do backend podem chegar após o ngOnInit (consulta
+    // assíncrona por originId no pai). Sincroniza enquanto não houver estado
+    // local divergente — após emitir/cancelar, o doc local já é a versão nova.
+    effect(() => {
+      const incoming = this.initialDocument();
+      const current = this.document();
+      if (!incoming) return;
+      if (!current || current.id === incoming.id) {
+        this.document.set(incoming);
+      }
+    });
+  }
 
   /** Cliente possui documento (CPF/CNPJ) válido para emissão. */
   protected readonly hasCustomerDocument = computed(

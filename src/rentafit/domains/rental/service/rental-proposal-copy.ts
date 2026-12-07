@@ -27,7 +27,6 @@ export function copyUnsavedRentalProposal(
     parentContractId: null,
     replacedByContractId: null,
     autosaveEmployeeId: null,
-    fiscalDocument: null,
     contractLookupLegacyId: '',
     revisionAudit: '',
   };

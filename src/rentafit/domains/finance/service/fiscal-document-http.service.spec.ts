@@ -194,12 +194,13 @@ describe('FiscalDocumentHttpService', () => {
       number: 123456,
       protocol: 'PR123456789',
       issueDate: '2026-06-21T12:00:00-03:00',
-      totalValue: 800,
+      value: 800,
     });
 
     const doc = await promise;
     expect(doc.status).toBe('EMITTED');
     expect(doc.number).toBe('123456');
+    expect(doc.value).toBe(800);
   });
 
   it('rejeitado no backend mapeia para DENIED', async () => {
@@ -300,7 +301,7 @@ describe('FiscalDocumentHttpService', () => {
           number: 123456,
           series: '1',
           issueDate: '2026-06-21T12:00:00-03:00',
-          totalValue: 1234.56,
+          value: 1234.56,
           customerName: 'Maria Souza',
           origin: 'SALES',
           originId: 'order-1',
@@ -316,6 +317,7 @@ describe('FiscalDocumentHttpService', () => {
     expect(page.content).toHaveLength(1);
     expect(page.content[0].status).toBe('EMITTED');
     expect(page.content[0].customerName).toBe('Maria Souza');
+    expect(page.content[0].value).toBe(1234.56);
     expect(page.totalElements).toBe(1);
   });
 
@@ -330,7 +332,7 @@ describe('FiscalDocumentHttpService', () => {
       accessKey: '12345678901234567890123456789012345678901234567890',
       number: 654321,
       issueDate: '2026-06-21T12:00:00-03:00',
-      totalValue: 800,
+      value: 800,
       customerEmail: 'maria@example.com',
       customerName: 'Maria Souza',
       origin: 'RENTAL',
@@ -339,6 +341,7 @@ describe('FiscalDocumentHttpService', () => {
 
     const doc = await promise;
     expect(doc.status).toBe('EMITTED');
+    expect(doc.value).toBe(800);
     expect(doc.customerEmail).toBe('maria@example.com');
   });
 });

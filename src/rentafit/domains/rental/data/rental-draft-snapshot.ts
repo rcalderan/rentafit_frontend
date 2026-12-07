@@ -1,5 +1,4 @@
 import { INewRentalContract } from './rental-contract.interface';
-import { IFiscalDocument } from '../../finance/data/fiscal-document.types';
 
 export interface RentalDraftSnapshot {
   contract: INewRentalContract;
@@ -14,6 +13,5 @@ export interface RentalDraftSnapshot {
   replacedByContractId: string | null;
   autosaveEmployeeId: string | null;
   itemRentalIds: Array<[string, string]>;
-  fiscalDocument: IFiscalDocument | null;
   revisionAudit?: string;
 }

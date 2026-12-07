@@ -602,6 +602,38 @@ select {
     border-color: color-mix(in srgb, var(--danger-color, #ef4444) 30%, transparent);
 }
 
+.payment-badge-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Cinza por padrão (sem nota); colorido quando a parcela já tem NFS-e ativa. */
+.fiscal-doc-icon {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.95rem;
+    line-height: 1;
+    padding: 1px 2px;
+    border-radius: 4px;
+    filter: grayscale(1) opacity(0.45);
+    transition: filter 0.15s, outline-color 0.15s;
+    outline: 2px solid transparent;
+}
+
+.fiscal-doc-icon:hover {
+    filter: grayscale(1) opacity(0.8);
+}
+
+.fiscal-doc-icon.has-note {
+    filter: none;
+}
+
+.fiscal-doc-icon.selected {
+    outline-color: var(--primary-color);
+}
+
 .payment-badge {
     font-size: 0.7rem;
     font-weight: 700;

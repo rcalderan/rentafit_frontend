@@ -1,6 +1,11 @@
 <section class="fiscal-card">
   <header class="fiscal-header">
-    <h3>NFS-e (Nota Fiscal de Serviço)</h3>
+    <h3>
+      NFS-e (Nota Fiscal de Serviço)
+      @if (context().installmentNumber) {
+        — Parcela {{ context().installmentNumber }}
+      }
+    </h3>
     <span class="status-pill" [class]="'pill-' + status().toLowerCase()">
       {{ statusLabel(status()) }}
     </span>

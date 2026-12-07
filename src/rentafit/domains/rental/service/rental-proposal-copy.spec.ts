@@ -52,7 +52,6 @@ function savedRental(): RentalDraftSnapshot {
     replacedByContractId: 'child',
     autosaveEmployeeId: 'employee',
     itemRentalIds: [['42', 'item-id']],
-    fiscalDocument: null,
   };
 }
 

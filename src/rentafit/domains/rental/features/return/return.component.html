@@ -283,6 +283,7 @@
     <rentafit-cancellation-modal
       [summary]="s"
       [busy]="closing()"
+      [activeNfseCount]="activeNfseCount()"
       (cancelled)="onCancellationCancelled()"
       (confirmed)="onCancellationConfirmed($event)"
     />

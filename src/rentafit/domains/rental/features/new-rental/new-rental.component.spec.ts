@@ -18,6 +18,7 @@ import { ProductService } from '../../../product/service/product.service';
 import { HolidayService } from '../../../../shared/services/holiday.service';
 import { AutosaveService } from '../../service/autosave.service';
 import { RentalContractService } from '../../service/rental-contract.service';
+import { FiscalDocumentService } from '../../../finance/service/fiscal-document.service';
 import { ContractStatus } from '../../data/contract-status.enum';
 import { PaymentMethod } from '../../data/payment-method.enum';
 import { PaymentStatus } from '../../data/payment-status.enum';
@@ -206,6 +207,10 @@ describe('NewRental item attendant', () => {
           useValue: { getHolidays: vi.fn().mockReturnValue(of(new Set<string>())) },
         },
         { provide: RentalContractService, useValue: rentalContractService },
+        {
+          provide: FiscalDocumentService,
+          useValue: { list: vi.fn().mockReturnValue(of({ content: [] })) },
+        },
         { provide: PrintTemplateStorageService, useValue: printTemplateStorage },
         {
           provide: AutosaveService,
@@ -771,6 +776,10 @@ describe('Home last contract link', () => {
           useValue: { getHolidays: vi.fn().mockReturnValue(of(new Set<string>())) },
         },
         { provide: RentalContractService, useValue: rentalContractService },
+        {
+          provide: FiscalDocumentService,
+          useValue: { list: vi.fn().mockReturnValue(of({ content: [] })) },
+        },
         { provide: PrintTemplateStorageService, useValue: new FakePrintTemplateStorage() },
         {
           provide: AutosaveService,

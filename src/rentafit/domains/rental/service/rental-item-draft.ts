@@ -61,7 +61,6 @@ export function buildRentalDraftWithItem(
     replacedByContractId: null,
     autosaveEmployeeId: null,
     itemRentalIds: product.id ? [[codigo, product.id]] : [],
-    fiscalDocument: null,
     revisionAudit: '',
   };
 }
