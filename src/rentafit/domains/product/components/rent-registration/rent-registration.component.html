@@ -41,7 +41,9 @@
             @if (!isFormEmpty()) {
             <div class="input-group col-1 status-compact">
                 <label>Situacao</label>
-                <div class="status-badge" [ngClass]="getStatusClass()">
+                <div class="status-badge"
+                     [class.green]="getStatusClass() === 'green'"
+                     [class.red]="getStatusClass() === 'red'">
                     {{ form.get('status')?.value || 'N/A' }}
                 </div>
             </div>
@@ -188,6 +190,20 @@
     <div class="actions">
         <button class="btn btn-save" (click)="save()" [disabled]="isReadOnly()">Salvar Produto</button>
     </div>
+
+    @if (loadedItemLegacyId(); as itemLegacyId) {
+    <rentafit-contract-history-section
+        [entityKey]="itemLegacyId"
+        [contracts]="contractHistory()"
+        [totalElements]="historyTotalElements()"
+        [hasMore]="hasMoreHistory()"
+        [loadingMore]="isLoadingMoreHistory()"
+        [loading]="isLoadingHistory()"
+        [error]="historyError()"
+        [showCustomerColumn]="true"
+        (expandRequested)="loadContractHistory()"
+        (loadMoreRequested)="loadMoreContractHistory()" />
+    }
 
     @if (errorMessage()) {
     <rentafit-modal title="Atenção" [message]="errorMessage() ?? ''" type="error" (close)="clearError()">

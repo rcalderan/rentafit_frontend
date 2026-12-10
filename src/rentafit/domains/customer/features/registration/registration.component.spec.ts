@@ -10,6 +10,7 @@ import { ICustomer } from '../../data/Customer.interface';
 import { SessionFormStorageService } from '../../../../shared/services/session-form-storage.service';
 import { TabService } from '../../../../shared/services/tab.service';
 import { APP_CONFIG } from '../../../../shared/data/app-config.token';
+import { RentalContractService } from '../../../rental/service/rental-contract.service';
 
 describe('RegistrationComponent', () => {
   let customerService: {
@@ -18,9 +19,15 @@ describe('RegistrationComponent', () => {
     getCustomerByLegacyId: ReturnType<typeof vi.fn>;
     getCustomerByDocument: ReturnType<typeof vi.fn>;
   };
+  let rentalContractService: { getByCustomer: ReturnType<typeof vi.fn> };
   let addressService: { searchByZipCode: ReturnType<typeof vi.fn> };
   let router: { navigate: ReturnType<typeof vi.fn> };
-  let tabServiceMock: { closeActiveIf: ReturnType<typeof vi.fn>; getTabId: ReturnType<typeof vi.fn>; updateTitle: ReturnType<typeof vi.fn> };
+  let tabServiceMock: {
+    closeActiveIf: ReturnType<typeof vi.fn>;
+    getTabId: ReturnType<typeof vi.fn>;
+    updateTitle: ReturnType<typeof vi.fn>;
+    open: ReturnType<typeof vi.fn>;
+  };
   let queryParams$: BehaviorSubject<Record<string, string>>;
   let draftStorage: Record<string, unknown>;
 
@@ -71,8 +78,18 @@ describe('RegistrationComponent', () => {
       getCustomerByDocument: vi.fn()
     };
     addressService = { searchByZipCode: vi.fn().mockReturnValue(EMPTY) };
+    rentalContractService = {
+      getByCustomer: vi.fn().mockReturnValue(
+        of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 100 }),
+      ),
+    };
     router = { navigate: vi.fn() };
-    tabServiceMock = { closeActiveIf: vi.fn(), getTabId: vi.fn((path, draftId) => `${path}::${draftId}`), updateTitle: vi.fn() };
+    tabServiceMock = {
+      closeActiveIf: vi.fn(),
+      getTabId: vi.fn((path, draftId) => `${path}::${draftId}`),
+      updateTitle: vi.fn(),
+      open: vi.fn(),
+    };
     queryParams$ = new BehaviorSubject<Record<string, string>>({});
     draftStorage = {};
 
@@ -81,6 +98,7 @@ describe('RegistrationComponent', () => {
       providers: [
         { provide: CustomerService, useValue: customerService },
         { provide: AddressService, useValue: addressService },
+        { provide: RentalContractService, useValue: rentalContractService },
         { provide: Router, useValue: router },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} }, queryParams: queryParams$.asObservable() } },
         { provide: SessionFormStorageService, useValue: { saveDraft: vi.fn((formType, draftId, data) => { draftStorage[draftId] = data; }), loadDraft: vi.fn((formType, draftId) => draftStorage[draftId] ?? null), clearDraft: vi.fn(), listDraftIds: vi.fn().mockReturnValue([]), clearAllDraftsOfType: vi.fn() } },
@@ -834,5 +852,144 @@ describe('RegistrationComponent', () => {
       expect.stringContaining('/customer/registration'),
       'João Mendonça'
     );
+  });
+
+  //  histórico de contratos do cliente
+
+  it('exibe seção de histórico recolhida quando cliente está carregado e busca ao expandir', () => {
+    const saved = buildSavedCustomer({ id: 'cust-42' });
+    customerService.getCustomerByLegacyId.mockReturnValue(of(saved));
+    rentalContractService.getByCustomer.mockReturnValue(
+      of({
+        content: [
+          {
+            id: 'ctr-1',
+            legacyId: '260501-1',
+            contractType: 0,
+            status: 'SIGNED',
+            statusDescription: 'Assinado',
+            customerId: 'cust-42',
+            customerName: 'João da Silva',
+            eventDate: '2026-06-10',
+            pickupDate: '2026-06-08',
+            returnDate: '2026-06-12',
+            returned: false,
+            totalValue: 500,
+            paidValue: 250,
+            createdAt: '2026-05-01T10:00:00Z',
+          },
+        ],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 100,
+      }),
+    );
+
+    const fixture = TestBed.createComponent(RegistrationComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('rentafit-contract-history-section')).toBeNull();
+
+    component.findByLegacyId({ key: 'Enter' } as KeyboardEvent, '10');
+    fixture.detectChanges();
+
+    const section: HTMLElement | null = fixture.nativeElement.querySelector(
+      'rentafit-contract-history-section',
+    );
+    expect(section).not.toBeNull();
+    expect(section?.querySelector('#contract-history-panel')).toBeNull();
+    expect(rentalContractService.getByCustomer).not.toHaveBeenCalled();
+
+    const toggleBtn = section?.querySelector<HTMLButtonElement>('.history-toggle');
+    toggleBtn?.click();
+    fixture.detectChanges();
+
+    expect(rentalContractService.getByCustomer).toHaveBeenCalledWith('cust-42', {
+      page: 0,
+      size: 100,
+      sort: 'eventDate,desc',
+    });
+    expect(component.contractHistory()).toHaveLength(1);
+    expect(section?.querySelector('#contract-history-panel')).not.toBeNull();
+  });
+
+  it('limpa seção de histórico ao limpar o formulário', () => {
+    const saved = buildSavedCustomer({ id: 'cust-42' });
+    customerService.getCustomerByLegacyId.mockReturnValue(of(saved));
+
+    const fixture = TestBed.createComponent(RegistrationComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.findByLegacyId({ key: 'Enter' } as KeyboardEvent, '10');
+    fixture.detectChanges();
+    expect(component.loadedCustomerId()).toBe('cust-42');
+
+    component.clear();
+    fixture.detectChanges();
+    expect(component.loadedCustomerId()).toBeNull();
+    expect(fixture.nativeElement.querySelector('rentafit-contract-history-section')).toBeNull();
+  });
+
+  it('carrega proxima pagina de historico do cliente quando totalPages > 1', () => {
+    const saved = buildSavedCustomer({ id: 'cust-6' });
+    customerService.getCustomerByLegacyId.mockReturnValue(of(saved));
+    rentalContractService.getByCustomer
+      .mockReturnValueOnce(
+        of({
+          content: [{ id: 'ctr-1', status: 'CLOSED', statusDescription: 'Concluído', eventDate: '2026-07-18', pickupDate: '2026-07-18', returnDate: '2026-07-18', contractType: 0, customerId: 'cust-6', customerName: 'Cliente 6', returned: true, totalValue: 180, paidValue: 180, createdAt: '2026-07-01T00:00:00Z' }],
+          totalElements: 193,
+          totalPages: 2,
+          number: 0,
+          size: 100,
+        }),
+      )
+      .mockReturnValueOnce(
+        of({
+          content: [{ id: 'ctr-2', status: 'CLOSED', statusDescription: 'Concluído', eventDate: '2025-01-10', pickupDate: '2025-01-08', returnDate: '2025-01-12', contractType: 0, customerId: 'cust-6', customerName: 'Cliente 6', returned: true, totalValue: 150, paidValue: 150, createdAt: '2025-01-01T00:00:00Z' }],
+          totalElements: 193,
+          totalPages: 2,
+          number: 1,
+          size: 100,
+        }),
+      );
+
+    const fixture = TestBed.createComponent(RegistrationComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.findByLegacyId({ key: 'Enter' } as KeyboardEvent, '6');
+    component.loadContractHistory();
+    expect(component.hasMoreHistory()).toBe(true);
+    expect(component.historyTotalElements()).toBe(193);
+
+    component.loadMoreContractHistory();
+    expect(rentalContractService.getByCustomer).toHaveBeenLastCalledWith('cust-6', {
+      page: 1,
+      size: 100,
+      sort: 'eventDate,desc',
+    });
+    expect(component.contractHistory()).toHaveLength(2);
+    expect(component.hasMoreHistory()).toBe(false);
+  });
+
+  it('preserva modo somente-leitura ao restaurar aba de cliente carregado', () => {
+    const saved = buildSavedCustomer({ id: 'cust-4074', legacyId: '4074' });
+    customerService.getCustomerByLegacyId.mockReturnValue(of(saved));
+
+    queryParams$.next({ draftId: 'tab-cust-4074' });
+    const fixture = TestBed.createComponent(RegistrationComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.findByLegacyId({ key: 'Enter' } as KeyboardEvent, '4074');
+    fixture.destroy();
+
+    const restoredFixture = TestBed.createComponent(RegistrationComponent);
+    restoredFixture.detectChanges();
+
+    expect(restoredFixture.componentInstance.isReadOnly()).toBe(true);
+    expect(restoredFixture.componentInstance.form.disabled).toBe(true);
+    expect(restoredFixture.componentInstance.loadedCustomerId()).toBe('cust-4074');
   });
 });

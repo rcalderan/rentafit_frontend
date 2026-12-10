@@ -33,6 +33,8 @@ export interface CancellationConfirmPayload {
 export class CancellationModalComponent implements OnInit {
   readonly summary = input.required<ReturnSummaryModel>();
   readonly busy = input<boolean>(false);
+  /** Quantidade de NFS-e ativas (emitidas/em processamento) vinculadas ao contrato. */
+  readonly activeNfseCount = input<number>(0);
 
   readonly cancelled = output<void>();
   readonly confirmed = output<CancellationConfirmPayload>();

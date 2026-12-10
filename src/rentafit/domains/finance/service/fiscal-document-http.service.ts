@@ -31,6 +31,15 @@ interface INfseEmitResponse {
   authorizedXml?: string;
 }
 
+/** Resposta do microsserviço NFS-e para cancelamento (evento 101101). */
+interface INfseCancelResponse {
+  status: 'CANCELLED' | 'PENDING';
+  cancelProtocol?: string;
+  cancelledAt?: string;
+  eventXml?: string;
+  processingDate?: string;
+}
+
 /** Resposta do backend para emissão de NF-e (NfeResponse). */
 interface INfeEmitResponse {
   accessKey: string;
@@ -66,7 +75,7 @@ interface IBackendFiscalDocument {
   authorizationDate?: string;
   issueDate?: string;
   emissionDate?: string;
-  totalValue?: number;
+  value?: number;
   rejectionReason?: string;
   serviceDescription?: string;
   cancelReason?: string;
@@ -79,6 +88,8 @@ interface IBackendFiscalDocument {
   customerDocument?: string;
   origin?: string;
   originId?: string;
+  paymentId?: string;
+  installmentNumber?: number;
 }
 
 /** Página retornada pelo backend para listagens de documentos fiscais. */
@@ -221,9 +232,50 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
           catchError((err: HttpErrorResponse) => throwError(() => this.mapearErroHttp(err))),
         );
     }
+    if (current.type === 'NFSE') {
+      return this.cancelNfse(current, request);
+    }
     return throwError(
-      () => new Error('Cancelamento de NFS-e ainda não disponível via este serviço.'),
+      () => new Error('Cancelamento de NFC-e ainda não disponível via este serviço.'),
     );
+  }
+
+  /**
+   * Cancelamento de NFS-e via evento 101101 no microsserviço. Rejeições da
+   * Receita (ex.: prazo municipal expirado) sobem como erro 422 com o motivo —
+   * dispensando warning prévio na UI.
+   */
+  private cancelNfse(
+    current: IFiscalDocument,
+    request: ICancelInvoiceRequest,
+  ): Observable<IFiscalDocument> {
+    const body = {
+      chaveAcesso: current.accessKey,
+      justificativa: request.reason,
+      cMotivo: request.cMotivo ?? '1',
+    };
+    return this.http.post<INfseCancelResponse>(this.url('/nfse-api/nfse/cancel'), body).pipe(
+      map((res) => this.toFiscalDocumentFromNfseCancel(current, res, request.reason)),
+      catchError((err: HttpErrorResponse) => throwError(() => this.mapearErroHttp(err))),
+    );
+  }
+
+  private toFiscalDocumentFromNfseCancel(
+    current: IFiscalDocument,
+    response: INfseCancelResponse,
+    reason: string,
+  ): IFiscalDocument {
+    if (response.status !== 'CANCELLED') {
+      return current;
+    }
+    return {
+      ...current,
+      status: 'CANCELLED',
+      cancelReason: reason,
+      cancelledAt: response.cancelledAt ?? new Date().toISOString(),
+      cancelProtocol: response.cancelProtocol,
+      cancelXmlUrl: response.eventXml,
+    };
   }
 
   reemit(_current: IFiscalDocument): Observable<IFiscalDocument> {
@@ -272,6 +324,7 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
     );
     httpParams = this.setParamIfPresent(httpParams, 'customerDocument', params.customerDocument);
     httpParams = this.setParamIfPresent(httpParams, 'accessKey', params.accessKey);
+    httpParams = this.setParamIfPresent(httpParams, 'originId', params.originId);
     return httpParams;
   }
 
@@ -449,6 +502,8 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
       customerDocument: request.customerDocument,
       origin: request.origin,
       originId: request.originId,
+      paymentId: request.paymentId,
+      installmentNumber: request.installmentNumber,
       emissionDate: nfse.issueDate ?? nfse.processingDate,
       sentAt: nfse.processingDate,
       xmlUrl: nfse.authorizedXml,
@@ -508,6 +563,8 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
       cancelReason: document.cancelReason,
       cancelledAt: document.cancelledAt,
       cancelProtocol: document.cancelProtocol,
+      paymentId: document.paymentId,
+      installmentNumber: document.installmentNumber,
     };
   }
 
@@ -528,6 +585,9 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
       xmlUrl: doc.authorizedXml ?? doc.signedXml ?? current.xmlUrl,
       customerName: doc.customerName ?? current.customerName,
       customerEmail: doc.customerEmail ?? current.customerEmail,
+      value: doc.value ?? current.value,
+      paymentId: doc.paymentId ?? current.paymentId,
+      installmentNumber: doc.installmentNumber ?? current.installmentNumber,
     };
   }
 
@@ -541,7 +601,7 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
       accessKey: doc.accessKey,
       emissionDate: doc.authorizationDate ?? doc.issueDate ?? doc.emissionDate,
       protocol: doc.protocol,
-      value: doc.totalValue,
+      value: doc.value,
       serviceDescription: doc.serviceDescription,
       cancelReason: doc.cancelReason,
       cancelledAt: doc.cancelledAt,
@@ -551,6 +611,8 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
       customerDocument: doc.customerDocument,
       origin: doc.origin as FiscalOrigin,
       originId: doc.originId,
+      paymentId: doc.paymentId,
+      installmentNumber: doc.installmentNumber,
     };
   }
 

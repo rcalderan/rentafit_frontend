@@ -45,6 +45,7 @@ import { IRentalPayment } from '../../data/rental-payment.interface';
 import { ContractStatusApi, PaymentMethodApi, PaymentStatusApi } from '../../data/rental-api.types';
 import { TerminalOperatorService } from '../../../auth/services/terminal-operator.service';
 import { RentalContractService } from '../../service/rental-contract.service';
+import { FiscalDocumentService } from '../../../finance/service/fiscal-document.service';
 import { AutosaveService, AutosaveStatus } from '../../service/autosave.service';
 import { NfseEmissionComponent } from '../../../finance/features/nfse-emission/nfse-emission.component';
 import { SessionFormStorageService } from '../../../../shared/services/session-form-storage.service';
@@ -106,6 +107,7 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
   protected readonly operatorService = inject(TerminalOperatorService);
   private readonly productService = inject(ProductService);
   private readonly rentalContractService = inject(RentalContractService);
+  private readonly fiscalService = inject(FiscalDocumentService);
   private readonly printTemplateStorage = inject(PrintTemplateStorageService);
   private readonly autosaveService = inject(
     AutosaveService<IRentalContractCreateRequest, IRentalContractResponse>,
@@ -315,7 +317,6 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
       itemRentalIds: [...this.itemRentalIds],
       contractLoaded: this.contractLoaded,
       contractPrintTemplateId: this.contractPrintTemplateId,
-      fiscalDocument: this.fiscalDocument,
       revisionAudit: this.revisionAudit(),
       customerUuid: this.customerUuid,
       customerFound: this.customerFound,
@@ -333,7 +334,6 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
     this.itemRentalIds = new Map(draft.itemRentalIds ?? []);
     this.contractLoaded = draft.contractLoaded ?? !!draft.contractId;
     this.contractPrintTemplateId = draft.contractPrintTemplateId ?? null;
-    this.fiscalDocument = draft.fiscalDocument ?? null;
     this.revisionAudit.set(draft.revisionAudit ?? '');
     if (draft.contract) this.contract = { ...this.createEmptyContract(), ...draft.contract };
     if (draft.customerUuid !== undefined) this.customerUuid = draft.customerUuid;
@@ -812,11 +812,86 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
 
   // ── NFS-e (documento fiscal de serviço) ──
 
-  /** Documento fiscal mantido em sessão (fase mockada). */
-  fiscalDocument: IFiscalDocument | null = null;
+  /**
+   * Notas já emitidas para o contrato, carregadas do backend por originId.
+   * Uma NFS-e por parcela paga; documentos sem installmentNumber são notas
+   * legadas emitidas pelo valor total do contrato.
+   */
+  fiscalDocuments: IFiscalDocument[] = [];
+  /** Contrato para o qual as notas já foram carregadas — evita reload a cada save. */
+  private fiscalDocsLoadedFor: string | null = null;
 
-  /** Contexto repassado ao componente de emissão de NFS-e. */
-  get fiscalContext(): IFiscalContext {
+  /** Parcela selecionada para ação fiscal (emissão/visualização de NFS-e). */
+  selectedFiscalParcela: number | null = null;
+
+  /** Parcela paga atualmente selecionada; null se a seleção não é mais paga. */
+  get selectedFiscalPayment(): IRentalPayment | null {
+    if (this.selectedFiscalParcela == null) return null;
+    return this.paidPayments.find((p) => p.parcela === this.selectedFiscalParcela) ?? null;
+  }
+
+  /**
+   * Seleciona a parcela para ação fiscal e recarrega as notas do backend.
+   * O refresh é proposital: a única fonte de verdade do bloqueio de reemissão
+   * é o estado mais recente — abas abertas em paralelo podem estar obsoletas.
+   */
+  selectFiscalParcel(payment: IRentalPayment): void {
+    this.selectedFiscalParcela = payment.parcela;
+    if (this.contractId) {
+      this.loadFiscalDocuments(this.contractId);
+    }
+    this.view?.markForCheck();
+    setTimeout(() =>
+      document.getElementById('nfse-section')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }),
+    );
+  }
+
+  /** Parcelas pagas elegíveis à emissão de NFS-e individual. */
+  get paidPayments(): IRentalPayment[] {
+    return this.contract.pagamentos
+      .filter((p) => p.status === PaymentStatus.PAID)
+      .sort((a, b) => a.parcela - b.parcela);
+  }
+
+  /** Notas legadas emitidas pelo valor total do contrato (sem vínculo de parcela). */
+  contractLevelFiscalDocs(): IFiscalDocument[] {
+    return this.fiscalDocuments.filter((d) => d.installmentNumber == null);
+  }
+
+  /**
+   * Nota ativa mais recente vinculada à parcela. Rejeitadas (DENIED) e
+   * canceladas não bloqueiam o card: a parcela volta ao estado "não emitida"
+   * e permite nova tentativa — o histórico permanece no backend.
+   */
+  fiscalDocForParcela(installmentNumber: number): IFiscalDocument | null {
+    const matches = this.fiscalDocuments
+      .filter(
+        (d) =>
+          d.installmentNumber === installmentNumber &&
+          (d.status === 'EMITTED' || d.status === 'PENDING_EMISSION'),
+      )
+      .sort((a, b) => (b.emissionDate ?? '').localeCompare(a.emissionDate ?? ''));
+    return matches[0] ?? null;
+  }
+
+  /** Contexto de emissão individual da parcela paga. */
+  fiscalContextFor(payment: IRentalPayment): IFiscalContext {
+    return {
+      origin: 'RENTAL',
+      originId: this.contractId ?? undefined,
+      isPaid: true,
+      totalValue: payment.valor,
+      customerId: this.customerUuid ?? undefined,
+      customerName: this.contract.clienteNome,
+      customerDocument: this.contract.clienteCpf,
+      paymentId: payment.id,
+      installmentNumber: payment.parcela,
+      contractRef: this.contract.legacyId,
+    };
+  }
+
+  /** Contexto contrato-inteiro para notas legadas (somente visualização/ações). */
+  get legacyFiscalContext(): IFiscalContext {
     return {
       origin: 'RENTAL',
       originId: this.contractId ?? undefined,
@@ -825,12 +900,34 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
       customerId: this.customerUuid ?? undefined,
       customerName: this.contract.clienteNome,
       customerDocument: this.contract.clienteCpf,
-      customerEmail: this.fiscalDocument?.customerEmail,
     };
   }
 
   onInvoiceChanged(doc: IFiscalDocument): void {
-    this.fiscalDocument = doc;
+    const idx = this.fiscalDocuments.findIndex((d) =>
+      doc.installmentNumber != null
+        ? d.installmentNumber === doc.installmentNumber
+        : d.id === doc.id,
+    );
+    if (idx >= 0) {
+      this.fiscalDocuments[idx] = doc;
+    } else {
+      this.fiscalDocuments.push(doc);
+    }
+  }
+
+  private loadFiscalDocuments(contractId: string): void {
+    this.fiscalService
+      .list({ type: 'NFSE', origin: 'RENTAL', originId: contractId, size: 100 })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (page) => {
+          this.fiscalDocuments = page.content;
+          this.view?.markForCheck();
+        },
+        // Listagem indisponível não bloqueia a emissão — as notas carregam vazias.
+        error: () => undefined,
+      });
   }
 
   openPaymentModal(): void {
@@ -1598,7 +1695,9 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
     this.autosaveEmployeeId = null;
     this.pendingPaymentEmployeeId = null;
     this.pendingChargeBackIndex = null;
-    this.fiscalDocument = null;
+    this.fiscalDocuments = [];
+    this.fiscalDocsLoadedFor = null;
+    this.selectedFiscalParcela = null;
     this.showItemModal = false;
     this.showPaymentModal = false;
     this.contractId = null;
@@ -1705,6 +1804,11 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
     this.contractId = response.id;
     this.contractPrintTemplateId = response.printTemplateId ?? null;
     this.contractLoaded = true;
+
+    if (response.id && this.fiscalDocsLoadedFor !== response.id) {
+      this.fiscalDocsLoadedFor = response.id;
+      this.loadFiscalDocuments(response.id);
+    }
 
     const STATUS_FROM_API: Record<ContractStatusApi, ContractStatus> = {
       0: ContractStatus.DRAFT,

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TerminalOperatorService } from '../../../auth/services/terminal-operator.service';
+import { FiscalDocumentService } from '../../../finance/service/fiscal-document.service';
 import { ReturnFacadeService } from '../../service/return-facade.service';
 import { RentalContractService } from '../../service/rental-contract.service';
 import { ReturnApiPort } from './data/return-api.port';
@@ -29,6 +30,7 @@ export class ReturnComponent implements OnInit {
   private readonly facade = inject(ReturnFacadeService);
   private readonly operatorService = inject(TerminalOperatorService);
   private readonly contractService = inject(RentalContractService);
+  private readonly fiscalService = inject(FiscalDocumentService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tabService = inject(TabService);
 
@@ -53,6 +55,9 @@ export class ReturnComponent implements OnInit {
   readonly closeSuccess = signal(false);
   readonly withdrawSuccess = signal(false);
   readonly showCancellation = signal(false);
+
+  /** NFS-e ativas (emitidas/processando) do contrato — alimenta o warning da desistência. */
+  readonly activeNfseCount = signal(0);
 
   // Modo lookup: rota /rental/return sem contractId
   readonly lookupMode = signal(false);
@@ -128,7 +133,9 @@ export class ReturnComponent implements OnInit {
         this.lookupMode.set(false);
         this.withdrawSuccess.set(false);
         this.closeSuccess.set(false);
+        this.activeNfseCount.set(0);
         this.facade.loadContract(contractId);
+        this.loadActiveNfseCount(contractId);
       });
   }
 
@@ -270,7 +277,23 @@ export class ReturnComponent implements OnInit {
     const contractId = this.route.snapshot.paramMap.get('contractId');
     if (contractId) {
       this.facade.loadContract(contractId);
+      this.loadActiveNfseCount(contractId);
     }
+  }
+
+  /** Notas ativas = EMITTED ou em processamento; canceladas/rejeitadas não exigem ação. */
+  private loadActiveNfseCount(contractId: string): void {
+    this.fiscalService
+      .list({ type: 'NFSE', origin: 'RENTAL', originId: contractId, size: 100 })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: page =>
+          this.activeNfseCount.set(
+            page.content.filter(d => d.status === 'EMITTED' || d.status === 'PENDING_EMISSION')
+              .length,
+          ),
+        error: () => this.activeNfseCount.set(0),
+      });
   }
 
   onCancel(): void {

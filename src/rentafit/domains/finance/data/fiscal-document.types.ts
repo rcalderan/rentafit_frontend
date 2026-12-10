@@ -72,6 +72,9 @@ export interface IFiscalDocument {
   customerDocument?: string;
   origin?: FiscalOrigin;
   originId?: string;
+  /** Parcela da locação que originou a nota (NFS-e por parcela paga). */
+  paymentId?: string;
+  installmentNumber?: number;
 }
 
 /** Contexto da origem (pedido de venda ou contrato de locação). */
@@ -86,6 +89,11 @@ export interface IFiscalContext {
   customerEmail?: string;
   /** Itens do pedido/contrato para composição da NF-e modelo 55. */
   items?: INfeItem[];
+  /** Vínculo da parcela quando a emissão é por parcela paga (locação). */
+  paymentId?: string;
+  installmentNumber?: number;
+  /** Referência legível do contrato (legacyId) para compor a descrição. */
+  contractRef?: string;
 }
 
 /** Dados do destinatário para NF-e modelo 55. */
@@ -154,11 +162,16 @@ export interface IEmitInvoiceRequest {
   totalTaxRate?: number;
   // Emitente (matriz/filial) — se omitido, usa a matriz ativa
   issuerCnpj?: string;
+  /** Vínculo da parcela para emissão de NFS-e por parcela paga. */
+  paymentId?: string;
+  installmentNumber?: number;
 }
 
 export interface ICancelInvoiceRequest {
   reason: string;
   sequence?: string;
+  /** Código da justificativa do evento 101101 (NFS-e): 1=erro de emissão, 2=serviço não prestado, 9=outros. */
+  cMotivo?: '1' | '2' | '9';
 }
 
 export interface IEmailInvoiceRequest {
@@ -186,4 +199,5 @@ export interface IFiscalListParams {
   status?: InvoiceStatusApi;
   customerDocument?: string;
   accessKey?: string;
+  originId?: string;
 }

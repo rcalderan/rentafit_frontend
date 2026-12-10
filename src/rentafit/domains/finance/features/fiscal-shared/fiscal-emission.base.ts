@@ -1,4 +1,14 @@
-import { Directive, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Directive,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, finalize, switchMap } from 'rxjs/operators';
 import { APP_CONFIG } from '../../../../shared/data/app-config.token';
@@ -55,6 +65,36 @@ export abstract class FiscalEmissionBase implements OnInit {
   protected readonly showEmailModal = signal(false);
 
   protected readonly status = computed<InvoiceStatusApi>(() => this.document()?.status ?? 'NONE');
+
+  private lastContextKey: string | null = null;
+
+  constructor() {
+    // Documentos carregados do backend podem chegar após o ngOnInit (consulta
+    // assíncrona por originId no pai). Quando o contexto muda para outra
+    // parcela/contrato (instância reutilizada pelo Angular), reseta o estado
+    // local para não vazar a nota da parcela anterior.
+    effect(() => {
+      const ctx = this.context();
+      const ctxKey = `${ctx.originId ?? ''}|${ctx.paymentId ?? ''}|${ctx.installmentNumber ?? ''}`;
+      const incoming = this.initialDocument();
+      const contextChanged = this.lastContextKey !== null && this.lastContextKey !== ctxKey;
+      this.lastContextKey = ctxKey;
+      if (contextChanged) {
+        this.document.set(incoming);
+        this.errorMsg.set(null);
+        this.successMsg.set(null);
+        this.errorXml.set(null);
+        this.showCancelModal.set(false);
+        this.showEmailModal.set(false);
+        return;
+      }
+      const current = untracked(() => this.document());
+      if (!incoming) return;
+      if (!current || current.id === incoming.id) {
+        this.document.set(incoming);
+      }
+    });
+  }
 
   /** Cliente possui documento (CPF/CNPJ) válido para emissão. */
   protected readonly hasCustomerDocument = computed(

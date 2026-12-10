@@ -12,6 +12,16 @@
       parcelas pendentes. Esta operação é irreversível.
     </p>
 
+    @if (activeNfseCount() > 0) {
+      <p class="cancellation-warning nfse-warning">
+        ⚠️ Este contrato possui <strong>{{ activeNfseCount() }} NFS-e emitida(s)</strong>
+        por parcela paga. A desistência <strong>não cancela as notas automaticamente</strong>:
+        notas dentro do prazo municipal devem ser canceladas na tela do contrato; notas
+        <strong>fora do prazo</strong> de cancelamento não podem mais ser extornadas no
+        portal e exigem regularização com a contabilidade.
+      </p>
+    }
+
     @if (paidTotal() > 0) {
       <section class="refund-section">
         <h3 class="section-title">Devolução de Valores Pagos</h3>

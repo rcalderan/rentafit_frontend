@@ -86,7 +86,27 @@ export class NfseEmissionComponent extends FiscalEmissionBase implements OnInit 
       customerName: ctx.customerName,
       customerDocument: ctx.customerDocument,
       value: ctx.totalValue,
-      serviceDescription: this.serviceDescription(),
+      serviceDescription: this.composeServiceDescription(ctx),
+      paymentId: ctx.paymentId,
+      installmentNumber: ctx.installmentNumber,
     };
+  }
+
+  /**
+   * Emissão por parcela: a descrição carrega a referência do contrato e o
+   * número da parcela para rastreabilidade fiscal/c contábil.
+   */
+  private composeServiceDescription(ctx: {
+    installmentNumber?: number;
+    contractRef?: string;
+  }): string {
+    const base = this.serviceDescription();
+    if (!ctx.installmentNumber) {
+      return base;
+    }
+    const ref = ctx.contractRef ? `Contrato ${ctx.contractRef}` : 'Contrato de locação';
+    // Hífen simples: o tipo TSString do XSD nacional da NFS-e só aceita
+    // caracteres até U+00FF — travessão (U+2014) causa rejeição E1235.
+    return `${base} - ${ref}, parcela ${ctx.installmentNumber}`;
   }
 }

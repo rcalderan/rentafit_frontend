@@ -11,67 +11,16 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { apiErrorMessages } from '../../../../shared/utils/api-error';
 import { SessionFormStorageService } from '../../../../shared/services/session-form-storage.service';
 import { TabService } from '../../../../shared/services/tab.service';
+import { ContractHistorySectionComponent } from '../../../../shared/components/contract-history-section/contract-history-section.component';
+import { IRentalContractSummaryResponse } from '../../../rental/data/rental-contract-response.interface';
+import { RentalContractService } from '../../../rental/service/rental-contract.service';
+import { cpfCnpjValidator } from './cpf-cnpj.validator';
 
-export function cpfCnpjValidator(control: AbstractControl): ValidationErrors | null {
-  const value = control.value?.replace(/[^\d]+/g, '');
-  if (!value) return null;
-
-  if (value.length !== 11 && value.length !== 14) {
-    return { invalidFormat: 'Documento deve ter 11 (CPF) ou 14 (CNPJ) dígitos' };
-  }
-
-  if (isAllDigitsSame(value)) return { invalidFormat: 'CPF/CNPJ inválido' };
-
-  const isValid = value.length === 11 ? isValidCpf(value) : isValidCnpj(value);
-  return isValid ? null : { invalidFormat: 'CPF/CNPJ inválido' };
-}
-
-function isAllDigitsSame(s: string): boolean {
-  return s.split('').every(c => c === s[0]);
-}
-
-function isValidCpf(cpf: string): boolean {
-  let sum = 0;
-  for (let i = 0; i < 9; i++) {
-    sum += parseInt(cpf[i], 10) * (10 - i);
-  }
-  let remainder = sum % 11;
-  const firstDigit = remainder < 2 ? 0 : 11 - remainder;
-
-  sum = 0;
-  for (let i = 0; i < 10; i++) {
-    sum += parseInt(cpf[i], 10) * (11 - i);
-  }
-  remainder = sum % 11;
-  const secondDigit = remainder < 2 ? 0 : 11 - remainder;
-
-  return parseInt(cpf[9], 10) === firstDigit && parseInt(cpf[10], 10) === secondDigit;
-}
-
-function isValidCnpj(cnpj: string): boolean {
-  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-
-  let sum = 0;
-  for (let i = 0; i < 12; i++) {
-    sum += parseInt(cnpj[i], 10) * weights1[i];
-  }
-  let remainder = sum % 11;
-  const firstDigit = remainder < 2 ? 0 : 11 - remainder;
-
-  sum = 0;
-  for (let i = 0; i < 13; i++) {
-    sum += parseInt(cnpj[i], 10) * weights2[i];
-  }
-  remainder = sum % 11;
-  const secondDigit = remainder < 2 ? 0 : 11 - remainder;
-
-  return parseInt(cnpj[12], 10) === firstDigit && parseInt(cnpj[13], 10) === secondDigit;
-}
+export { cpfCnpjValidator } from './cpf-cnpj.validator';
 
 @Component({
   selector: 'rentafit-registration',
-  imports: [ReactiveFormsModule, ModalComponent],
+  imports: [ReactiveFormsModule, ModalComponent, ContractHistorySectionComponent],
   templateUrl: './registration.component.html',
   styleUrl: './registration.component.css',
 })
@@ -79,6 +28,7 @@ export class RegistrationComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private service = inject(CustomerService);
   private addressService = inject(AddressService);
+  private rentalContractService = inject(RentalContractService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private formStorage = inject(SessionFormStorageService);
@@ -113,6 +63,15 @@ export class RegistrationComponent implements OnInit, OnDestroy {
   isSearchingAddress = signal(false);
   errorMessage = signal<string[] | string | null>(null);
   successMessage = signal<string | null>(null);
+  loadedCustomerId = signal<string | null>(null);
+  contractHistory = signal<IRentalContractSummaryResponse[]>([]);
+  historyTotalElements = signal<number | null>(null);
+  hasMoreHistory = signal(false);
+  isLoadingHistory = signal(false);
+  isLoadingMoreHistory = signal(false);
+  historyError = signal<string | null>(null);
+  private historyLoadedForCustomerId: string | null = null;
+  private historyCurrentPage = 0;
 
   address$ = this.zipCodeSubject$.pipe(
     tap(() => {
@@ -193,32 +152,38 @@ export class RegistrationComponent implements OnInit, OnDestroy {
   }
 
   private persistDraft(): void {
-    this.formStorage.saveDraft(this.formType, this.draftId, this.form.getRawValue());
+    this.formStorage.saveDraft(this.formType, this.draftId, {
+      ...this.form.getRawValue(),
+      _readOnly: this.isReadOnly(),
+    });
   }
 
   private restoreDraft(): void {
-    const draft = this.formStorage.loadDraft<ICustomer>(this.formType, this.draftId);
+    const draft = this.formStorage.loadDraft<ICustomer & { _readOnly?: boolean }>(
+      this.formType,
+      this.draftId,
+    );
     if (!draft) return;
 
     this.setPhones(draft.phones ?? []);
+    const addr = draft.address;
     this.form.patchValue({
-      id: draft.id ?? '',
-      legacyId: draft.legacyId ?? '',
-      name: draft.name ?? '',
-      document: draft.document ?? '',
-      isAuthenticated: draft.isAuthenticated ?? false,
+      id: draft.id ?? '', legacyId: draft.legacyId ?? '', name: draft.name ?? '',
+      document: draft.document ?? '', isAuthenticated: draft.isAuthenticated ?? false,
       address: {
-        street: draft.address?.street ?? '',
-        neighborhood: draft.address?.neighborhood ?? '',
-        city: draft.address?.city ?? '',
-        state: draft.address?.state ?? '',
-        zipCode: draft.address?.zipCode ?? '',
+        street: addr?.street ?? '', neighborhood: addr?.neighborhood ?? '',
+        city: addr?.city ?? '', state: addr?.state ?? '', zipCode: addr?.zipCode ?? '',
       },
-      email: draft.email ?? '',
-      number: draft.number ?? '',
-      complement: draft.complement ?? '',
-      notes: draft.notes ?? '',
+      email: draft.email ?? '', number: draft.number ?? '',
+      complement: draft.complement ?? '', notes: draft.notes ?? '',
     });
+    if (draft._readOnly) {
+      this.isReadOnly.set(true);
+      this.form.disable();
+    } else {
+      this.isReadOnly.set(false);
+    }
+    this.resetContractHistory(draft.id || null);
   }
 
   getControlStatus(controlName: string, groupName?: string): 'VALID' | 'INVALID' | 'PENDING' | 'NONE' {
@@ -257,12 +222,68 @@ export class RegistrationComponent implements OnInit, OnDestroy {
     return 'Telefone inválido';
   }
 
-  private loadCustomerForm(customer: ICustomer) {
+  private loadCustomerForm(customer: ICustomer, persist = true) {
     this.customer = customer;
     this.setPhones(customer.phones);
     this.form.patchValue({ ...customer });
     this.isReadOnly.set(true);
     this.form.disable();
+    this.resetContractHistory(customer.id ?? null);
+    if (persist) {
+      this.persistDraft();
+      this.updateTabTitle(customer.name);
+    }
+  }
+
+  private resetContractHistory(customerId: string | null): void {
+    this.loadedCustomerId.set(customerId);
+    this.contractHistory.set([]);
+    this.historyTotalElements.set(null);
+    this.hasMoreHistory.set(false);
+    this.historyError.set(null);
+    this.isLoadingHistory.set(false);
+    this.isLoadingMoreHistory.set(false);
+    this.historyLoadedForCustomerId = null;
+    this.historyCurrentPage = 0;
+  }
+
+  loadContractHistory(): void {
+    const customerId = this.loadedCustomerId();
+    if (!customerId || this.isLoadingHistory() || this.historyLoadedForCustomerId === customerId) {
+      return;
+    }
+    this.fetchCustomerHistoryPage(customerId, 0, false);
+  }
+
+  loadMoreContractHistory(): void {
+    const customerId = this.loadedCustomerId();
+    if (!customerId || !this.hasMoreHistory() || this.isLoadingMoreHistory()) return;
+    this.fetchCustomerHistoryPage(customerId, this.historyCurrentPage + 1, true);
+  }
+
+  private fetchCustomerHistoryPage(customerId: string, pageIndex: number, append: boolean): void {
+    if (append) this.isLoadingMoreHistory.set(true);
+    else this.isLoadingHistory.set(true);
+    this.historyError.set(null);
+    this.rentalContractService
+      .getByCustomer(customerId, { page: pageIndex, size: 100, sort: 'eventDate,desc' })
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => (append ? this.isLoadingMoreHistory.set(false) : this.isLoadingHistory.set(false))),
+      )
+      .subscribe({
+        next: (page) => {
+          this.historyLoadedForCustomerId = customerId;
+          this.historyCurrentPage = pageIndex;
+          const incoming = page.content ?? [];
+          this.contractHistory.set(append ? [...this.contractHistory(), ...incoming] : incoming);
+          this.historyTotalElements.set(page.totalElements ?? this.contractHistory().length);
+          this.hasMoreHistory.set(pageIndex + 1 < (page.totalPages ?? 0));
+        },
+        error: (err: Error) => {
+          this.historyError.set(err.message || 'Erro ao carregar histórico de contratos.');
+        },
+      });
   }
 
   get phonesArray(): FormArray {
@@ -376,6 +397,9 @@ export class RegistrationComponent implements OnInit, OnDestroy {
         const newDraftId = params['draftId'];
         if (newDraftId && newDraftId !== this.draftId) {
           this.draftId = newDraftId;
+          this.form.reset();
+          this.form.enable();
+          this.isReadOnly.set(false);
           this.initCustomer();
           this.setPhones(this.customer.phones);
           this.restoreDraft();
@@ -412,22 +436,11 @@ export class RegistrationComponent implements OnInit, OnDestroy {
 
   private initCustomer(): void {
     this.customer = {
-      name: "",
-      document: "",
-      email: "",
-      isAuthenticated: false,
-      notes: "",
-      address: {
-        zipCode: "",
-        street: "",
-        neighborhood: "",
-        city: "",
-        state: ""
-      },
-      number: "",
-      complement: "",
-      phones: [],
+      name: '', document: '', email: '', isAuthenticated: false, notes: '',
+      address: { zipCode: '', street: '', neighborhood: '', city: '', state: '' },
+      number: '', complement: '', phones: [],
     };
+    this.resetContractHistory(null);
   }
 
   ngOnDestroy(): void {
@@ -467,7 +480,7 @@ export class RegistrationComponent implements OnInit, OnDestroy {
           console.log('Cliente Salvo:', customer);
           this.formStorage.clearDraft(this.formType, this.draftId);
           this.tabService.closeActiveIf('/customer/registration');
-          this.loadCustomerForm(customer);
+          this.loadCustomerForm(customer, false);
           this.successMessage.set('Cliente salvo com sucesso!');
         },
         error: (error) => this.handleError(error)
@@ -501,26 +514,20 @@ export class RegistrationComponent implements OnInit, OnDestroy {
     );
   }
 
-  clearError() {
-    this.errorMessage.set(null);
-  }
+  clearError() { this.errorMessage.set(null); }
 
-  clearSuccess() {
-    this.successMessage.set(null);
-  }
+  clearSuccess() { this.successMessage.set(null); }
 
   clear() {
     this.form.reset();
     this.form.enable();
     this.isReadOnly.set(false);
     this.setPhones([]);
+    this.resetContractHistory(null);
   }
 
   close() {
-    this.form.reset();
-    this.form.enable();
-    this.isReadOnly.set(false);
-    this.setPhones([]);
+    this.clear();
     this.router.navigate(['/']);
   }
 
@@ -530,5 +537,6 @@ export class RegistrationComponent implements OnInit, OnDestroy {
     this.form.get('id')?.disable();
     this.form.get('legacyId')?.disable();
     this.form.get('isAuthenticated')?.disable();
+    this.persistDraft();
   }
 }

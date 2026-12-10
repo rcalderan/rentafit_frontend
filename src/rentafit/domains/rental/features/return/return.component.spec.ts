@@ -11,6 +11,7 @@ import { APP_CONFIG } from '../../../../shared/data/app-config.token';
 import { TabService } from '../../../../shared/services/tab.service';
 import { TerminalOperatorService } from '../../../auth/services/terminal-operator.service';
 import { RentalContractService } from '../../service/rental-contract.service';
+import { FiscalDocumentService } from '../../../finance/service/fiscal-document.service';
 
 const buildReturnSummary = (overrides: Partial<ReturnSummaryModel> = {}): ReturnSummaryModel => ({
   contractId: 'contract-123',
@@ -126,6 +127,7 @@ describe('ReturnComponent', () => {
         },
         { provide: TabService, useValue: tabServiceMock },
         { provide: RentalContractService, useValue: contractServiceMock },
+        { provide: FiscalDocumentService, useValue: { list: vi.fn().mockReturnValue(of({ content: [] })) } },
         {
           provide: TerminalOperatorService,
           useValue: {

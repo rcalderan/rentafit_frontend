@@ -273,20 +273,43 @@
             </div>
             <div class="payment-amount-col">
               <span class="payment-amount">R$ {{ formatCurrency(p.valor) }}</span>
-              <span
-                class="payment-badge"
-                [class.paid]="p.status === PaymentStatus.PAID"
-                [class.pending]="p.status === PaymentStatus.PENDING"
-                [class.cancelled]="p.status === PaymentStatus.CANCELLED"
-              >
-                {{
-                  p.status === PaymentStatus.PAID
-                    ? 'Pago'
-                    : p.status === PaymentStatus.CANCELLED
-                      ? 'Extornado'
-                      : 'Pendente'
-                }}
-              </span>
+              <div class="payment-badge-row">
+                <span
+                  class="payment-badge"
+                  [class.paid]="p.status === PaymentStatus.PAID"
+                  [class.pending]="p.status === PaymentStatus.PENDING"
+                  [class.cancelled]="p.status === PaymentStatus.CANCELLED"
+                >
+                  {{
+                    p.status === PaymentStatus.PAID
+                      ? 'Pago'
+                      : p.status === PaymentStatus.CANCELLED
+                        ? 'Extornado'
+                        : 'Pendente'
+                  }}
+                </span>
+                @if (p.status === PaymentStatus.PAID && contractId) {
+                  <button
+                    type="button"
+                    class="fiscal-doc-icon"
+                    [class.has-note]="!!fiscalDocForParcela(p.parcela)"
+                    [class.selected]="selectedFiscalParcela === p.parcela"
+                    (click)="$event.stopPropagation(); selectFiscalParcel(p)"
+                    [title]="
+                      fiscalDocForParcela(p.parcela)
+                        ? 'NFS-e emitida — clique para visualizar'
+                        : 'NFS-e não emitida — clique para emitir'
+                    "
+                    [attr.aria-label]="
+                      fiscalDocForParcela(p.parcela)
+                        ? 'Visualizar NFS-e da parcela ' + p.parcela
+                        : 'Emitir NFS-e da parcela ' + p.parcela
+                    "
+                  >
+                    📄
+                  </button>
+                }
+              </div>
             </div>
             @if (p.status === PaymentStatus.CANCELLED) {
               <div class="payment-row-action cancelled-lock" title="Extornado — irreversível">
@@ -411,16 +434,38 @@
     </div>
   }
 
-  <!-- ── NFS-e (emissão de nota fiscal de serviço) ── -->
+  <!-- ── NFS-e (uma nota por parcela paga) ── -->
   @if (contractLoaded && contractId) {
-    <div class="section-card nfse-section">
-      <rentafit-nfse-emission
-        [context]="fiscalContext"
-        [initialDocument]="fiscalDocument"
-        [authorizeAction]="authorizeFiscalAction"
-        (changed)="onInvoiceChanged($event)"
-      >
-      </rentafit-nfse-emission>
+    <div class="section-card nfse-section" id="nfse-section">
+      @if (selectedFiscalPayment; as selected) {
+        <rentafit-nfse-emission
+          [context]="fiscalContextFor(selected)"
+          [initialDocument]="fiscalDocForParcela(selected.parcela)"
+          [authorizeAction]="authorizeFiscalAction"
+          (changed)="onInvoiceChanged($event)"
+        >
+        </rentafit-nfse-emission>
+      } @else if (paidPayments.length > 0) {
+        <p class="hint nfse-empty-hint">
+          ℹ️ Clique no ícone 📄 ao lado de uma parcela paga para emitir ou
+          visualizar a NFS-e vinculada a ela.
+        </p>
+      }
+      @for (doc of contractLevelFiscalDocs(); track doc.id) {
+        <rentafit-nfse-emission
+          [context]="legacyFiscalContext"
+          [initialDocument]="doc"
+          [authorizeAction]="authorizeFiscalAction"
+          (changed)="onInvoiceChanged($event)"
+        >
+        </rentafit-nfse-emission>
+      }
+      @if (paidPayments.length === 0 && contractLevelFiscalDocs().length === 0) {
+        <p class="hint nfse-empty-hint">
+          ℹ️ A NFS-e é emitida por parcela: ao baixar uma parcela como paga, o
+          ícone 📄 ao lado do status libera a emissão da nota vinculada a ela.
+        </p>
+      }
     </div>
   }
 </div>
