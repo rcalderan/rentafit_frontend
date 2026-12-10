@@ -147,4 +147,66 @@ describe('NfseEmissionComponent', () => {
     expect(comp.hasCustomerDocument()).toBe(false);
     expect(comp.canEmit()).toBe(false);
   });
+
+  it('limpa o documento local ao trocar para outra parcela sem nota emitida', () => {
+    const fixture = build({ ...paidContext, installmentNumber: 1, paymentId: 'pay-1' });
+    const comp = fixture.componentInstance as any;
+    const docParcela1: IFiscalDocument = {
+      id: 'NFSE-P1',
+      type: 'NFSE',
+      status: 'EMITTED',
+      number: '15',
+      value: 50,
+      installmentNumber: 1,
+    };
+    fixture.componentRef.setInput('initialDocument', docParcela1);
+    fixture.detectChanges();
+    expect(comp.document()?.id).toBe('NFSE-P1');
+
+    fixture.componentRef.setInput('context', {
+      ...paidContext,
+      installmentNumber: 2,
+      paymentId: 'pay-2',
+    });
+    fixture.componentRef.setInput('initialDocument', null);
+    fixture.detectChanges();
+
+    expect(comp.document()).toBeNull();
+    expect(comp.status()).toBe('NONE');
+    expect(comp.canEmit()).toBe(true);
+  });
+
+  it('troca o documento exibido ao selecionar outra parcela que já possui nota', () => {
+    const fixture = build({ ...paidContext, installmentNumber: 1, paymentId: 'pay-1' });
+    const comp = fixture.componentInstance as any;
+    const docParcela1: IFiscalDocument = {
+      id: 'NFSE-P1',
+      type: 'NFSE',
+      status: 'EMITTED',
+      number: '15',
+      value: 50,
+      installmentNumber: 1,
+    };
+    const docParcela2: IFiscalDocument = {
+      id: 'NFSE-P2',
+      type: 'NFSE',
+      status: 'EMITTED',
+      number: '16',
+      value: 50,
+      installmentNumber: 2,
+    };
+    fixture.componentRef.setInput('initialDocument', docParcela1);
+    fixture.detectChanges();
+    expect(comp.document()?.id).toBe('NFSE-P1');
+
+    fixture.componentRef.setInput('context', {
+      ...paidContext,
+      installmentNumber: 2,
+      paymentId: 'pay-2',
+    });
+    fixture.componentRef.setInput('initialDocument', docParcela2);
+    fixture.detectChanges();
+
+    expect(comp.document()?.id).toBe('NFSE-P2');
+  });
 });
