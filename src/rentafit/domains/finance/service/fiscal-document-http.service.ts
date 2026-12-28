@@ -195,6 +195,7 @@ export class FiscalDocumentHttpService extends FiscalDocumentService {
       nomeTomador: request.customerName,
       docTomador: request.customerDocument?.replace(/\D/g, ''),
       emailTomador: request.customerEmail,
+      ...(request.bensMoveis?.length ? { bensMoveis: request.bensMoveis } : {}),
     };
   }
 

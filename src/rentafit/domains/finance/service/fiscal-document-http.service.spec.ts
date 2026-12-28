@@ -153,6 +153,26 @@ describe('FiscalDocumentHttpService', () => {
     expect(doc.xmlUrl).toBe('<NFSe/>');
   });
 
+  it('repassa bensMoveis no corpo da emissão de NFS-e quando informado', async () => {
+    const bensMoveis = [{ ncm: '95059000', descricao: 'Fantasia', quantidade: '1' }];
+    const promise = lastValueFrom(service.emit({ ...nfseRequest, bensMoveis }));
+    const req = httpMock.expectOne('/nfse-api/nfse/emit');
+    expect(req.request.body.bensMoveis).toEqual(bensMoveis);
+    req.flush({
+      accessKey: '12345678901234567890123456789012345678901234567890',
+      invoiceNumber: 123457,
+      series: '1',
+      protocol: 'DPS123456790',
+      status: 'AUTHORIZED',
+      issueDate: '2026-06-21T12:00:00-03:00',
+      processingDate: '2026-06-21T12:00:01-03:00',
+      serviceValue: 800,
+      authorizedXml: '<NFSe/>',
+    });
+
+    await promise;
+  });
+
   it('consulta status NF-e pela chave de acesso', async () => {
     const current = {
       id: 'nfe-id',

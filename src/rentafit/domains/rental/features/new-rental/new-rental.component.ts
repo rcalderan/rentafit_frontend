@@ -884,6 +884,7 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
       customerId: this.customerUuid ?? undefined,
       customerName: this.contract.clienteNome,
       customerDocument: this.contract.clienteCpf,
+      items: this.fiscalItems(),
       paymentId: payment.id,
       installmentNumber: payment.parcela,
       contractRef: this.contract.legacyId,
@@ -900,7 +901,20 @@ export class NewRental implements OnInit, AfterViewInit, OnDestroy {
       customerId: this.customerUuid ?? undefined,
       customerName: this.contract.clienteNome,
       customerDocument: this.contract.clienteCpf,
+      items: this.fiscalItems(),
     };
+  }
+
+  private fiscalItems(): IFiscalContext['items'] {
+    return this.contract.itens.map((item) => ({
+      productCode: item.codigo,
+      description: item.descricao,
+      ncm: '',
+      cfop: '',
+      unit: 'UN',
+      quantity: 1,
+      unitValue: item.valor,
+    }));
   }
 
   onInvoiceChanged(doc: IFiscalDocument): void {

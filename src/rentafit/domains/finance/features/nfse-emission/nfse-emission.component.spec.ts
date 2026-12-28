@@ -209,4 +209,60 @@ describe('NfseEmissionComponent', () => {
 
     expect(comp.document()?.id).toBe('NFSE-P2');
   });
+
+  it('envia bensMoveis com NCM padrão quando emitente usa cTribNac 990401', () => {
+    issuerSetupService.getCurrentIssuer.mockReturnValue(
+      of({ ...issuerWithNfseFields, nfseServiceCode: '990401', nfseNbsCode: '111026000' }),
+    );
+    const comp = build({
+      ...paidContext,
+      items: [
+        {
+          productCode: 'F01',
+          description: 'Fantasia Homem-Aranha',
+          ncm: '',
+          cfop: '',
+          unit: 'UN',
+          quantity: 1,
+          unitValue: 800,
+        },
+      ],
+    }).componentInstance as any;
+
+    comp.emit();
+
+    expect(fiscalService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bensMoveis: [
+          {
+            ncm: '95059000',
+            descricao: 'Fantasia Homem-Aranha',
+            quantidade: '1',
+          },
+        ],
+      }),
+    );
+  });
+
+  it('omite bensMoveis quando emitente usa código diferente de 990401', () => {
+    const comp = build({
+      ...paidContext,
+      items: [
+        {
+          productCode: 'F01',
+          description: 'Fantasia Homem-Aranha',
+          ncm: '',
+          cfop: '',
+          unit: 'UN',
+          quantity: 1,
+          unitValue: 800,
+        },
+      ],
+    }).componentInstance as any;
+
+    comp.emit();
+
+    const sent = fiscalService.emit.mock.calls[0][0];
+    expect(sent).not.toHaveProperty('bensMoveis');
+  });
 });

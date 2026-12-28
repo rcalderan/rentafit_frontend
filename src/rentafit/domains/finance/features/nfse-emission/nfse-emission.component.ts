@@ -3,7 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { FiscalEmissionBase } from '../fiscal-shared/fiscal-emission.base';
 import { InvoiceCancelModalComponent } from '../fiscal-shared/invoice-cancel-modal.component';
 import { InvoiceEmailModalComponent } from '../fiscal-shared/invoice-email-modal.component';
-import { FiscalDocumentType, IEmitInvoiceRequest } from '../../data/fiscal-document.types';
+import {
+  FiscalDocumentType,
+  IBemMovelNfse,
+  IEmitInvoiceRequest,
+  IFiscalContext,
+} from '../../data/fiscal-document.types';
 import { IssuerSetupService } from '../../../auth/services/issuer-setup.service';
 import { IssuerInfo } from '../../../auth/data/issuer.model';
 
@@ -77,6 +82,7 @@ export class NfseEmissionComponent extends FiscalEmissionBase implements OnInit 
 
   protected buildEmitRequest(): IEmitInvoiceRequest {
     const ctx = this.context();
+    const bensMoveis = this.buildBensMoveis(ctx);
     return {
       fiscalDocumentType: 'NFSE',
       origin: 'RENTAL',
@@ -89,7 +95,22 @@ export class NfseEmissionComponent extends FiscalEmissionBase implements OnInit 
       serviceDescription: this.composeServiceDescription(ctx),
       paymentId: ctx.paymentId,
       installmentNumber: ctx.installmentNumber,
+      ...(bensMoveis ? { bensMoveis } : {}),
     };
+  }
+
+  // E0963/E0967 (NT 009/2026): bensMoveis é obrigatório para 990401 e proibido
+  // nos demais códigos de serviço.
+  private buildBensMoveis(ctx: IFiscalContext): IBemMovelNfse[] | undefined {
+    if (this.fiscalFields().serviceCode !== '990401') return undefined;
+    const defaultNcm = this.config.fiscalDefaults?.nfe?.ncm || '95059000';
+    const items = ctx.items ?? [];
+    if (items.length === 0) return undefined;
+    return items.map((item) => ({
+      ncm: (item.ncm || defaultNcm).replace(/\D/g, ''),
+      descricao: (item.description || this.serviceDescription()).trim().slice(0, 150),
+      quantidade: String(Math.max(1, Math.min(999, Math.round(item.quantity || 1)))),
+    }));
   }
 
   /**

@@ -111,6 +111,13 @@ export interface INfeCustomerInfo {
   phone?: string;
 }
 
+/** Bem móvel locado enviado em IBSCBS/bensMoveis na NFS-e 99.04.01 (E0963). */
+export interface IBemMovelNfse {
+  ncm: string;
+  descricao: string;
+  quantidade: string;
+}
+
 /** Item de NF-e modelo 55. */
 export interface INfeItem {
   productCode: string;
@@ -165,6 +172,8 @@ export interface IEmitInvoiceRequest {
   /** Vínculo da parcela para emissão de NFS-e por parcela paga. */
   paymentId?: string;
   installmentNumber?: number;
+  /** Bens móveis locados — obrigatório para cTribNac 990401 (NT 009). */
+  bensMoveis?: IBemMovelNfse[];
 }
 
 export interface ICancelInvoiceRequest {
