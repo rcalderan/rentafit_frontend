@@ -4,6 +4,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./out-tsc/rentafit",
+    "rootDir": "./src",
     "types": []
   },
   "include": [

@@ -226,19 +226,25 @@ describe('Finance Dashboard', () => {
   });
 
   it('bloqueia funcionário com role EMPLOYEE quando allowedRoles exige ADMIN ou MANAGER', () => {
-    const verifyDebug = fixture.debugElement.children[0]?.children[0];
-    const verifyComp = verifyDebug?.componentInstance as {
-      initials: string | null;
-      pin: string;
-      error: string;
-      confirm(): void;
-    };
-    verifyComp.initials = 'EMP';
-    verifyComp.pin = '1234';
-    verifyComp.confirm();
+    const root = fixture.nativeElement as HTMLElement;
+    const initialsInput = root.querySelector<HTMLInputElement>('#ev-initials');
+    const pinInput = root.querySelector<HTMLInputElement>('#ev-pin');
+    expect(initialsInput).toBeTruthy();
+    expect(pinInput).toBeTruthy();
+
+    initialsInput!.value = 'EMP';
+    initialsInput!.dispatchEvent(new Event('input'));
+    pinInput!.value = '1234';
+    pinInput!.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    expect(verifyComp.error).toContain('Acesso permitido apenas para Gerente ou Administrador');
+    const confirmButton = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      button => button.textContent?.includes('Confirmar'),
+    );
+    confirmButton?.click();
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain('Acesso permitido apenas para Gerente ou Administrador');
     expect(movementService.lastMonthlyArgs).toBeNull();
   });
 

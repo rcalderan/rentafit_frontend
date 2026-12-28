@@ -1,15 +1,16 @@
 <div class="ev-overlay" (click)="cancel()">
   <div class="ev-modal" (click)="$event.stopPropagation()">
-    <h3 class="ev-title">{{ title }}</h3>
+    <h3 class="ev-title">{{ title() }}</h3>
 
-    @if (showOperatorChip && employee) {
+    @let operator = employee();
+    @if (showOperatorChip() && operator) {
       <div class="ev-operator">
-        <span class="ev-operator-badge">{{ employee.initials }}</span>
-        <span class="ev-operator-name">{{ employee.name }}</span>
+        <span class="ev-operator-badge">{{ operator.initials }}</span>
+        <span class="ev-operator-name">{{ operator.name }}</span>
       </div>
     }
 
-    @if (isLogin) {
+    @if (isLogin()) {
       <div class="ev-field">
         <label for="ev-username">Usuário</label>
         <input
@@ -17,9 +18,10 @@
           id="ev-username"
           type="text"
           autocomplete="username"
-          [(ngModel)]="username"
+          [ngModel]="username()"
+          (ngModelChange)="username.set($event)"
           placeholder="Ex.: maria.silva"
-          [disabled]="isLoading"
+          [disabled]="isLoading()"
           (keydown.enter)="passwordInput.focus()"
         />
       </div>
@@ -30,14 +32,15 @@
           id="ev-password"
           type="password"
           autocomplete="current-password"
-          [(ngModel)]="password"
+          [ngModel]="password()"
+          (ngModelChange)="password.set($event)"
           placeholder="••••••••"
-          [disabled]="isLoading"
+          [disabled]="isLoading()"
           (keydown.enter)="confirm()"
         />
       </div>
     } @else {
-      @if (isTarget) {
+      @if (isTarget()) {
         <div class="ev-field">
           <label for="ev-initials">Sigla do usuário</label>
           <input
@@ -45,11 +48,11 @@
             id="ev-initials"
             type="text"
             autocomplete="off"
-            [ngModel]="initials"
-            (ngModelChange)="initials = $event?.toUpperCase()"
+            [ngModel]="initials()"
+            (ngModelChange)="initials.set(($event ?? '').toUpperCase())"
             placeholder="Ex.: MS"
             maxlength="10"
-            [disabled]="isLoading"
+            [disabled]="isLoading()"
             (keydown.enter)="pinInput.focus()"
           />
         </div>
@@ -61,31 +64,32 @@
           id="ev-pin"
           type="password"
           autocomplete="new-password"
-          [(ngModel)]="pin"
+          [ngModel]="pin()"
+          (ngModelChange)="pin.set($event)"
           placeholder="••••"
           maxlength="4"
-          [disabled]="isLoading"
+          [disabled]="isLoading()"
           (keydown.enter)="confirm()"
         />
       </div>
     }
 
-    @if (mode === 'pin' && !switchedToLogin) {
-      <button type="button" class="ev-switch" (click)="switchEmployee()" [disabled]="isLoading">
+    @if (mode() === 'pin' && !switchedToLogin()) {
+      <button type="button" class="ev-switch" (click)="switchEmployee()" [disabled]="isLoading()">
         Não é você? Trocar usuário
       </button>
     }
 
-    @if (error) {
-      <p class="ev-error">{{ error }}</p>
+    @if (error(); as message) {
+      <p class="ev-error">{{ message }}</p>
     }
 
     <div class="ev-actions">
-      <button type="button" class="btn-secondary" (click)="cancel()" [disabled]="isLoading">
+      <button type="button" class="btn-secondary" (click)="cancel()" [disabled]="isLoading()">
         Cancelar
       </button>
-      <button type="button" class="btn-primary" (click)="confirm()" [disabled]="isLoading">
-        @if (isLoading) { Verificando… } @else { Confirmar }
+      <button type="button" class="btn-primary" (click)="confirm()" [disabled]="isLoading()">
+        @if (isLoading()) { Verificando… } @else { Confirmar }
       </button>
     </div>
   </div>

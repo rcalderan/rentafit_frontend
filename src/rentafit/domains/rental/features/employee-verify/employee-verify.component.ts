@@ -1,5 +1,15 @@
-import { CommonModule } from '@angular/common';
-import { AfterViewInit, Component, ElementRef, EventEmitter, inject, Input, Output, ViewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
 import { EmployeeService } from '../../../admin/service/employee.service';
@@ -28,57 +38,45 @@ export type EmployeeVerifyMode = 'login' | 'pin' | 'target';
 
 @Component({
   selector: 'rentafit-employee-verify',
-  standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule],
   templateUrl: './employee-verify.component.html',
   styleUrl: './employee-verify.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EmployeeVerifyComponent implements AfterViewInit {
-  @Input() title = 'Identificar Usuário';
-  @Input() mode: EmployeeVerifyMode = 'pin';
+  readonly title = input('Identificar Usuário');
+  readonly mode = input<EmployeeVerifyMode>('pin');
   /** Operador fixo nos modos 'pin'/'target'. */
-  @Input() employee: EmployeePinOnly | null = null;
+  readonly employee = input<EmployeePinOnly | null>(null);
   /** Roles permitidas ao validar iniciais + PIN (ex.: ['ADMIN', 'MANAGER']). */
-  @Input() allowedRoles: string[] = [];
+  readonly allowedRoles = input<string[]>([]);
 
-  @Output() confirmed = new EventEmitter<EmployeeConfirmedEvent>();
-  @Output() cancelled = new EventEmitter<void>();
+  readonly confirmed = output<EmployeeConfirmedEvent>();
+  readonly cancelled = output<void>();
 
-  @ViewChild('initialsInput') initialsInput?: ElementRef<HTMLInputElement>;
-  @ViewChild('pinInput') pinInput?: ElementRef<HTMLInputElement>;
-  @ViewChild('usernameInput') usernameInput?: ElementRef<HTMLInputElement>;
+  private readonly initialsInput = viewChild<ElementRef<HTMLInputElement>>('initialsInput');
+  private readonly pinInput = viewChild<ElementRef<HTMLInputElement>>('pinInput');
+  private readonly usernameInput = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
 
   private readonly employeeService = inject(EmployeeService);
   private readonly authService = inject(AuthService);
 
-  username = '';
-  password = '';
-  initials: string | null = null;
-  pin = '';
-  isLoading = false;
-  error = '';
+  protected readonly username = signal('');
+  protected readonly password = signal('');
+  protected readonly initials = signal('');
+  protected readonly pin = signal('');
+  protected readonly isLoading = signal(false);
+  protected readonly error = signal('');
   /** No modo 'pin' o usuário pode desistir e autenticar outra pessoa (login). */
-  switchedToLogin = false;
+  protected readonly switchedToLogin = signal(false);
 
-  get effectiveMode(): EmployeeVerifyMode {
-    return this.switchedToLogin ? 'login' : this.mode;
-  }
-
-  get isLogin(): boolean {
-    return this.effectiveMode === 'login';
-  }
-
-  get isPinOnly(): boolean {
-    return this.effectiveMode === 'pin';
-  }
-
-  get isTarget(): boolean {
-    return this.effectiveMode === 'target';
-  }
-
-  get showOperatorChip(): boolean {
-    return !this.isLogin && this.employee != null;
-  }
+  protected readonly effectiveMode = computed<EmployeeVerifyMode>(() =>
+    this.switchedToLogin() ? 'login' : this.mode(),
+  );
+  protected readonly isLogin = computed(() => this.effectiveMode() === 'login');
+  protected readonly isPinOnly = computed(() => this.effectiveMode() === 'pin');
+  protected readonly isTarget = computed(() => this.effectiveMode() === 'target');
+  protected readonly showOperatorChip = computed(() => !this.isLogin() && this.employee() != null);
 
   ngAfterViewInit(): void {
     setTimeout(() => {
@@ -88,67 +86,69 @@ export class EmployeeVerifyComponent implements AfterViewInit {
   }
 
   /** Sai do modo PIN-only e abre o login de outra pessoa (usuário+senha). */
-  switchEmployee(): void {
-    this.switchedToLogin = true;
+  protected switchEmployee(): void {
+    this.switchedToLogin.set(true);
     this.reset();
-    setTimeout(() => this.usernameInput?.nativeElement.focus(), 0);
+    setTimeout(() => this.usernameInput()?.nativeElement.focus(), 0);
   }
 
-  confirm(): void {
-    this.error = '';
-    if (this.isLogin) {
+  protected confirm(): void {
+    this.error.set('');
+    if (this.isLogin()) {
       this.confirmLogin();
       return;
     }
-    if (this.isTarget && !this.initials?.trim()) {
-      this.error = 'Informe a sigla do usuário.';
+    if (this.isTarget() && !this.initials().trim()) {
+      this.error.set('Informe a sigla do usuário.');
       return;
     }
-    if (!this.pin) {
-      this.error = 'Informe o PIN.';
+    if (!this.pin()) {
+      this.error.set('Informe o PIN.');
       return;
     }
 
-    this.isLoading = true;
-    const initials = this.isPinOnly
-      ? this.employee!.initials
-      : this.initials!.trim().toUpperCase();
+    this.isLoading.set(true);
+    const initials = this.isPinOnly()
+      ? this.employee()!.initials
+      : this.initials().trim().toUpperCase();
 
     this.employeeService
-      .checkInitials(initials, this.pin)
-      .pipe(finalize(() => (this.isLoading = false)))
+      .checkInitials(initials, this.pin())
+      .pipe(finalize(() => this.isLoading.set(false)))
       .subscribe({
-        next: (employee) => {
-          if (this.isTarget && this.employee?.employeeId && employee.id !== this.employee.employeeId) {
-            this.error = 'Credenciais não pertencem ao usuário selecionado.';
+        next: employee => {
+          const expectedEmployeeId = this.employee()?.employeeId;
+          if (this.isTarget() && expectedEmployeeId && employee.id !== expectedEmployeeId) {
+            this.error.set('Credenciais não pertencem ao usuário selecionado.');
             return;
           }
-          if (this.allowedRoles.length > 0 && (!employee.role || !this.allowedRoles.includes(employee.role))) {
-            this.error = 'Acesso permitido apenas para Gerente ou Administrador.';
+          const allowedRoles = this.allowedRoles();
+          if (allowedRoles.length > 0 && (!employee.role || !allowedRoles.includes(employee.role))) {
+            this.error.set('Acesso permitido apenas para Gerente ou Administrador.');
             return;
           }
           this.emit(employee);
         },
         error: (err: unknown) => {
-          this.error = err instanceof Error ? err.message : 'Credenciais inválidas.';
+          this.error.set(err instanceof Error ? err.message : 'Credenciais inválidas.');
         },
       });
   }
 
-  cancel(): void {
+  protected cancel(): void {
     this.reset();
     this.cancelled.emit();
   }
 
   private confirmLogin(): void {
-    if (!this.username.trim() || !this.password) {
-      this.error = 'Informe usuário e senha.';
+    if (!this.username().trim() || !this.password()) {
+      this.error.set('Informe usuário e senha.');
       return;
     }
-    this.isLoading = true;
+    this.isLoading.set(true);
     this.authService
-      .loginOperator(this.username.trim(), this.password)
-      .pipe(finalize(() => (this.isLoading = false)))
+      .loginOperator(this.username().trim(), this.password())
+      .pipe(finalize(() => this.isLoading.set(false)))
       .subscribe({
         next: session => {
           this.confirmed.emit({
@@ -160,7 +160,7 @@ export class EmployeeVerifyComponent implements AfterViewInit {
           this.reset();
         },
         error: (err: unknown) => {
-          this.error = err instanceof Error ? err.message : 'Credenciais inválidas.';
+          this.error.set(err instanceof Error ? err.message : 'Credenciais inválidas.');
         },
       });
   }
@@ -176,20 +176,20 @@ export class EmployeeVerifyComponent implements AfterViewInit {
   }
 
   private focusFirstField(): void {
-    if (this.isLogin) {
-      this.usernameInput?.nativeElement.focus();
-    } else if (this.isPinOnly) {
-      this.pinInput?.nativeElement.focus();
+    if (this.isLogin()) {
+      this.usernameInput()?.nativeElement.focus();
+    } else if (this.isPinOnly()) {
+      this.pinInput()?.nativeElement.focus();
     } else {
-      this.initialsInput?.nativeElement.focus();
+      this.initialsInput()?.nativeElement.focus();
     }
   }
 
   private reset(): void {
-    this.username = '';
-    this.password = '';
-    this.initials = null;
-    this.pin = '';
-    this.error = '';
+    this.username.set('');
+    this.password.set('');
+    this.initials.set('');
+    this.pin.set('');
+    this.error.set('');
   }
 }

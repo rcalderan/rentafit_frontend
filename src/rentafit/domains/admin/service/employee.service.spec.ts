@@ -51,4 +51,18 @@ describe('EmployeeService', () => {
 
     await expect(result).rejects.toThrow('Erro interno no servidor. Tente novamente mais tarde.');
   });
+
+  it('converte 422 da verificação de PIN em erro de credenciais', async () => {
+    const result = lastValueFrom(service.checkInitials('RI', '0000'));
+    const request = httpMock.expectOne('/api/v1/employees/check');
+
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ initials: 'RI', pin: '0000' });
+    request.flush(
+      { message: 'Credenciais inválidas. Verifique as iniciais e o PIN.' },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+
+    await expect(result).rejects.toThrow('Credenciais inválidas. Verifique as iniciais e o PIN.');
+  });
 });
